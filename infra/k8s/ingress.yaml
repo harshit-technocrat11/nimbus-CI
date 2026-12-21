@@ -9,10 +9,10 @@ spec:
   ingressClassName: nginx
   tls:
     - hosts:
-        - nimbus-backend-harshit.duckdns.org
-      secretName: nimbus-tls
+        - nimbus-ci-backend-aws.duckdns.org
+      secretName: nimbus-tls-new
   rules:
-    - host: nimbus-backend-harshit.duckdns.org
+    - host: nimbus-ci-backend-aws.duckdns.org
       http:
         paths:
           - path: /health
