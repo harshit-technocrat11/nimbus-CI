@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Play, GitBranch, GitCommit, Loader2 } from 'lucide-react';
-import { Repository, Workflow } from '@/types/ci';
+import { Repository, Workflow, WorkflowRun } from '@/types/ci';
 import { api } from '@/lib/api';
 import {
   Dialog,
@@ -22,6 +22,7 @@ interface RunCIDialogProps {
   onOpenChange?: (open: boolean) => void;
   repository?: Repository | null;
   workflows?: Workflow[];
+  rerun?: Pick<WorkflowRun, 'workflowId' | 'branch' | 'commitSha'>;
   onTriggered?: (runId?: string) => void;
   onRunTriggered?: (runId: string) => void;
 }
@@ -32,6 +33,7 @@ export function RunCIDialog({
   onOpenChange,
   repository,
   workflows = [],
+  rerun,
   onTriggered,
   onRunTriggered,
 }: RunCIDialogProps) {
@@ -55,9 +57,14 @@ export function RunCIDialog({
   }, [defaultWf, repository, selectedWorkflowId]);
 
   const handleTrigger = async () => {
-    const targetWfId = selectedWorkflowId || defaultWf?.id;
+    if (isLoading) return;
+    const targetWfId = rerun?.workflowId || selectedWorkflowId || defaultWf?.id;
     if (!targetWfId) {
       setError('Please select a workflow to execute.');
+      return;
+    }
+    if (rerun && !/^[a-f0-9]{40}$/i.test(rerun.commitSha ?? '')) {
+      setError('This run does not have a full commit SHA.');
       return;
     }
 
@@ -66,8 +73,8 @@ export function RunCIDialog({
 
     try {
       const run = await api.createWorkflowRun(targetWfId, {
-        branch: branch.trim() || 'main',
-        commitSha: commitSha.trim() || undefined,
+        branch: rerun?.branch ?? (branch.trim() || 'main'),
+        commitSha: rerun?.commitSha ?? (commitSha.trim() || undefined),
       });
 
       onTriggered?.(run.id);
@@ -76,6 +83,7 @@ export function RunCIDialog({
       router.push(`/runs/${run.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to trigger workflow');
+    } finally {
       setIsLoading(false);
     }
   };
@@ -84,18 +92,20 @@ export function RunCIDialog({
     <Dialog
       open={open}
       onOpenChange={(isOpen) => {
+        if (isLoading) return;
+        if (!isOpen) setError(null);
         onOpenChange?.(isOpen);
         if (!isOpen) onClose?.();
       }}
     >
-      <DialogContent className="sm:max-w-[440px]">
+      <DialogContent className="w-[calc(100%_-_2rem)] rounded-lg sm:max-w-[440px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Play className="text-primary fill-primary" size={16} />
-            Run CI Workflow
+            {rerun ? 'Re-run workflow' : 'Run CI workflow'}
           </DialogTitle>
           <DialogDescription>
-            Dispatch a manual workflow run for{' '}
+            {rerun ? 'Create a new run for the original branch and commit in ' : 'Dispatch a manual workflow run for '}
             <span className="font-semibold text-foreground font-mono text-[11px]">
               {repository?.name || 'repository'}
             </span>
@@ -104,11 +114,23 @@ export function RunCIDialog({
 
         <div className="space-y-3.5 py-2">
           {error && (
-            <div className="p-2.5 rounded-md bg-rose-950/20 border border-rose-500/30 text-rose-300 text-xs font-mono">
+            <div role="alert" className="rounded-md border border-rose-500/30 bg-rose-950/20 p-2.5 text-xs text-rose-300">
               {error}
             </div>
           )}
 
+          {rerun ? (
+            <dl className="space-y-2 rounded-md border bg-background p-3 text-sm">
+              <div>
+                <dt className="text-muted-foreground">Branch</dt>
+                <dd className="break-all font-mono">{rerun.branch}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Commit</dt>
+                <dd className="break-all font-mono">{rerun.commitSha}</dd>
+              </div>
+            </dl>
+          ) : <>
           {availableWorkflows.length > 1 && (
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-muted-foreground">Workflow</label>
@@ -151,10 +173,11 @@ export function RunCIDialog({
               className="font-mono text-xs"
             />
           </div>
+          </>}
         </div>
 
         <DialogFooter className="gap-2 sm:gap-0">
-          <Button variant="outline" size="sm" onClick={onClose} disabled={isLoading}>
+          <Button variant="outline" size="sm" onClick={() => { setError(null); onClose?.(); }} disabled={isLoading}>
             Cancel
           </Button>
           <Button size="sm" onClick={handleTrigger} disabled={isLoading} className="gap-1.5">
@@ -166,7 +189,7 @@ export function RunCIDialog({
             ) : (
               <>
                 <Play size={12} className="fill-current" />
-                <span>Run workflow</span>
+                <span>{rerun ? 'Re-run all jobs' : 'Run workflow'}</span>
               </>
             )}
           </Button>

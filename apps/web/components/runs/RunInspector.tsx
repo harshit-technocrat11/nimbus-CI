@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Clock, GitBranch, GitCommit, RefreshCw } from 'lucide-react';
+import { Clock, GitBranch, GitCommit, RefreshCw, RotateCcw } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, formatDuration, formatRelativeTime, formatShortSha } from '@/lib/utils';
 import type { WorkflowRun } from '@/types/ci';
@@ -11,6 +11,7 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
 import { LogViewer } from '@/components/logs/LogViewer';
 import { Button } from '@/components/ui/button';
+import { RunCIDialog } from '@/components/runs/RunCIDialog';
 
 function isActive(status?: string) {
   return status === 'RUNNING' || status === 'QUEUED';
@@ -21,6 +22,7 @@ export function RunInspector({ runId, initialJobId }: { runId: string; initialJo
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [selectedId, setSelectedId] = useState(initialJobId);
+  const [rerunOpen, setRerunOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,6 +61,7 @@ export function RunInspector({ runId, initialJobId }: { runId: string; initialJo
     jobs.find((job) => job.status === 'RUNNING') ?? jobs[0];
   const repository = run.workflow?.repository;
   const shortId = run.id.replace(/^run-/, '').slice(0, 8);
+  const canRerun = Boolean(run.workflowId && /^[a-f0-9]{40}$/i.test(run.commitSha ?? ''));
 
   function selectJob(id: string) {
     setSelectedId(id);
@@ -76,7 +79,12 @@ export function RunInspector({ runId, initialJobId }: { runId: string; initialJo
             <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">{run.workflow?.name || 'Workflow run'}</h1>
             <StatusBadge status={run.status} />
           </div>
-          <Button variant="outline" size="sm" onClick={retry} className="gap-2"><RefreshCw size={14} /> Refresh</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={retry} className="gap-2"><RefreshCw size={14} /> Refresh</Button>
+            {canRerun && (
+              <Button size="sm" className="gap-2" onClick={() => setRerunOpen(true)}><RotateCcw size={14} /> Re-run workflow</Button>
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
           {repository && <span className="break-all">{repository.owner}/{repository.name}</span>}
@@ -125,6 +133,9 @@ export function RunInspector({ runId, initialJobId }: { runId: string; initialJo
           </section>
         )}
       </div>
+      {rerunOpen && canRerun && (
+        <RunCIDialog open onClose={() => setRerunOpen(false)} repository={repository} rerun={run} />
+      )}
     </div>
   );
 }
