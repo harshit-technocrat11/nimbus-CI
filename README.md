@@ -22,10 +22,11 @@
 
 ## 📑 Table of Contents
 
+- [Engineering documentation](docs/README.md)
 - [Overview & Architecture](#-overview--architecture)
 - [Key Features](#-key-features)
 - [Monorepo Structure](#-monorepo-structure)
-- [Workflow Configuration (`.mini-ci.yml`)](#-workflow-configuration-mini-ciyml)
+- [Workflow Configuration (`nimbus-ci.yml`)](#-workflow-configuration-nimbus-ciyml)
 - [Getting Started](#-getting-started)
   - [Prerequisites](#prerequisites)
   - [Installation & DB Setup](#installation--db-setup)
@@ -51,7 +52,7 @@ flowchart TD
     subgraph Nimbus API Service ["Nimbus API (Express 5)"]
         WH --> EP["/webhooks/github"]
         EP --> VP[Payload Validation & Commit Extraction]
-        VP --> FP[Fetch / Parse .mini-ci.yml]
+        VP --> FP[Fetch / Parse nimbus-ci.yml]
         FP --> DBTx[(PostgreSQL - Prisma)]
         DBTx --> |Enqueue Jobs| BQ[BullMQ Redis Queue]
     end
@@ -77,7 +78,7 @@ flowchart TD
 
 ### End-to-End Execution Lifecycle:
 1. **Webhook Ingestion**: Developer pushes to GitHub $\rightarrow$ GitHub sends a `push` payload to `/webhooks/github`.
-2. **Workflow Parsing**: Nimbus API fetches `.mini-ci.yml` from the repository at the given commit SHA, validates syntax, and normalizes job steps and environment variables.
+2. **Workflow Parsing**: Nimbus API fetches `nimbus-ci.yml` from the repository at the given commit SHA, validates syntax, and normalizes job steps and environment variables.
 3. **Queue Scheduling**: API creates atomic database records (`WorkflowRun`, `Job`) in PostgreSQL and pushes tasks to BullMQ (`ci-jobs` queue).
 4. **Distributed Execution**: BullMQ worker nodes consume jobs concurrently. Each worker clones the exact commit into a sandbox workspace.
 5. **Docker Isolation**: Ephemeral Docker containers are spun up per job with custom runtime images (e.g. `node:22`, `python:3.13`, `alpine:latest`). Missing images are automatically pulled on-demand.
@@ -89,7 +90,7 @@ flowchart TD
 ## ✨ Key Features
 
 - **Decoupled Event-Driven Ingestion**: Stateless REST API built with Express 5, Zod validation, and Helmet security.
-- **Declarative YAML Pipelines**: Simple, readable `.mini-ci.yml` workflow definitions with multi-job parallel execution support.
+- **Declarative YAML Pipelines**: Simple, readable `nimbus-ci.yml` workflow definitions with multi-job parallel execution support.
 - **Sandboxed Container Execution**: Fully isolated step runner powered by `dockerode`, automatically downloading required Docker images and handling volume binds.
 - **Distributed Queue Scheduling**: High-throughput task distribution via BullMQ and Redis with automatic backoff retries and concurrency control.
 - **Cloud-Native Kubernetes Ready**: Multi-replica worker deployments with Docker-in-Docker (DinD) sidecar architecture for zero-dependency container orchestration.
@@ -136,9 +137,9 @@ nimbus_ci/
 
 ---
 
-## 📝 Workflow Configuration (`.mini-ci.yml`)
+## 📝 Workflow Configuration (`nimbus-ci.yml`)
 
-Create a `.mini-ci.yml` file in the root of your target Git repository to configure your CI pipeline:
+Create a `nimbus-ci.yml` file in the root of your target Git repository to configure your CI pipeline:
 
 ```yaml
 name: "CI Pipeline"
@@ -287,7 +288,7 @@ kubectl scale deployment nimbus-worker --replicas=4
 - [x] **Milestone 1**: Monorepo architecture (`pnpm` + Turborepo), TypeScript configs, and Winston logger.
 - [x] **Milestone 2**: PostgreSQL schema, Prisma ORM models, and Redis BullMQ task queue.
 - [x] **Milestone 3**: Ephemeral Docker sandboxing engine (`dockerode`) with auto image pulling.
-- [x] **Milestone 4**: Event-driven GitHub Webhook ingestion and `.mini-ci.yml` parser.
+- [x] **Milestone 4**: Event-driven GitHub Webhook ingestion and `nimbus-ci.yml` parser.
 - [x] **Milestone 5**: Worker containerization and Kubernetes multi-replica scaling with DinD sidecar.
 - [ ] **Milestone 6**: Real-time log streaming service (`apps/streamer`) via WebSockets.
 - [ ] **Milestone 7**: Web dashboard UI (`apps/web`) with live build execution progress.

@@ -1,5 +1,7 @@
 # Nimbus CI — Kubernetes Ingress & NGINX Setup Guide
 
+For the live ingress hostname, TLS secret, and certificate issuance and renewal steps, see the [EC2 deployment walkthrough](EC2_DEPLOYMENT_GUIDE.md).
+
 ## 1. Infrastructure Architecture
 
 Nimbus CI is deployed on an AWS EC2 instance using **K3s** (lightweight Kubernetes).

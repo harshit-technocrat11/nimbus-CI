@@ -1,5 +1,7 @@
 # 🚀 Nimbus CI — Cloud Deployment & CI/CD Guide
 
+For the deployed EC2/k3s architecture, DuckDNS cutover, and Certbot TLS setup, start with the [EC2 deployment walkthrough](EC2_DEPLOYMENT_GUIDE.md).
+
 > **Target Architecture**: AWS EC2 (`m7i-flex.large` / `t3.large`, Ubuntu 24.04 LTS) + K3s (Lightweight Kubernetes) / Docker Compose for the Backend, and Local / Vercel for the Next.js Frontend.
 
 ---
@@ -221,15 +223,15 @@ curl http://localhost:8001/health
 
 On your **local laptop**:
 
-1. Open [apps/web/.env.local](file:///d:/WEB%20DEV%20udemy/FULLSTACK_PROJECTS/mini-github/nimbus_ci/apps/web/.env.local) and point it to your EC2 public IP:
+1. Set the local frontend's `apps/web/.env.local` to the backend ingress hostname.
 ```env
-NEXT_PUBLIC_API_URL=http://<YOUR_EC2_PUBLIC_IP>:8000
-NEXT_PUBLIC_WS_URL=ws://<YOUR_EC2_PUBLIC_IP>:8001
+NEXT_PUBLIC_API_URL=https://<BACKEND_HOST>/api
+NEXT_PUBLIC_STREAMER_URL=wss://<BACKEND_HOST>/ws
 ```
 
 2. Start only the frontend locally on your laptop:
 ```bash
-pnpm dev --filter @nimbus-ci/web
+pnpm --filter web dev
 ```
 
 3. Open `http://localhost:3000` in your browser. All API calls, workflow triggers, and live streaming logs will now run against your cloud VM!
@@ -241,41 +243,41 @@ pnpm dev --filter @nimbus-ci/web
 You **no longer need `ngrok`**!
 
 1. Go to your GitHub Repository $\rightarrow$ **Settings** $\rightarrow$ **Webhooks** $\rightarrow$ **Add webhook**.
-2. **Payload URL**: `http://<YOUR_EC2_PUBLIC_IP>:8000/api/v1/webhooks/github`
+2. **Payload URL** `https://<BACKEND_HOST>/api/webhooks/github`.
 3. **Content type**: `application/json`
-4. **Events**: Select **"Pushes"** and **"Pull requests"**.
+4. Select the push event and keep SSL verification enabled.
 5. Click **Add webhook**. GitHub will send a test ping, which your EC2 API will receive immediately!
 
 ---
 
 ## 9. Step 7: Automated CI/CD via GitHub Actions
 
-Whenever you push code changes to `main`, GitHub Actions will automatically update your EC2 backend.
+Backend changes pushed to `main` can trigger an EC2 rollout. See the workflow's path filter for the exact paths.
 
 ### Set Up Repository Secrets on GitHub:
 1. Go to your GitHub Repo $\rightarrow$ **Settings** $\rightarrow$ **Secrets and variables** $\rightarrow$ **Actions**.
-2. Add these two secrets:
+2. Add the deployment secrets.
    - `EC2_HOST`: `<YOUR_EC2_PUBLIC_IP>`
+   - `EC2_USER`: `ubuntu`
    - `EC2_SSH_KEY`: The entire contents of your `nimbus-key.pem` file.
 
-The automated workflow [deploy-backend.yml](file:///.github/workflows/deploy-backend.yml) will trigger on every push and automatically update your services!
+The [backend deployment workflow](../.github/workflows/deploy-backend.yml) also supports manual dispatch.
 
 ---
 
 ## 10. Step 8: Daily Start / Stop Routine (Preserving AWS Credits)
 
-To make your $100 credit pool last 6–12+ months:
+For a demo instance you operate intermittently, record its current address before stopping it.
 
 ### When You Finish Working (End of Day):
 1. Go to AWS Console $\rightarrow$ **EC2** $\rightarrow$ **Instances**.
 2. Select `nimbus-ci-backend` $\rightarrow$ Click **Instance State $\rightarrow$ Stop instance**.
-3. **Billing stops immediately ($0/hr). All files and databases remain saved.**
 
 ### When You Resume Working (Next Day):
 1. AWS Console $\rightarrow$ Click **Instance State $\rightarrow$ Start instance**.
 2. Copy the new **Public IPv4 address**.
-3. Update `NEXT_PUBLIC_API_URL` in your local [apps/web/.env.local](file:///d:/WEB%20DEV%20udemy/FULLSTACK_PROJECTS/mini-github/nimbus_ci/apps/web/.env.local).
-4. Run `pnpm dev --filter @nimbus-ci/web` on your laptop and start coding!
+3. If the public address changed, update DuckDNS and `EC2_HOST` where it uses a raw IP. The frontend keeps using the backend hostname.
+4. Follow the [restart verification checklist](EC2_DEPLOYMENT_GUIDE.md#8-verify-the-full-path-and-recover-after-a-restart).
 
 ---
 
