@@ -65,6 +65,10 @@ export function ConnectGitHubDialog({
           .getGitHubRepos()
           .then((res) => {
             if (mounted) {
+                if (res.needsReauth) {
+                  setUser(null);
+                  setError('Sign in with GitHub again to load your repositories.');
+                }
               setRepos(res.repositories || []);
               if (res.repositories?.length > 0) {
                 const firstAvailable = res.repositories.find((r) => !r.isConnected);
@@ -103,7 +107,7 @@ export function ConnectGitHubDialog({
         url: repoUrl,
       });
 
-      setSuccessMsg(`Connected ${selectedRepo.fullName} with push webhook!`);
+      setSuccessMsg(`Connected ${selectedRepo.fullName}.`);
       setIsSubmitting(false);
       setTimeout(() => {
         onClose();
@@ -151,7 +155,7 @@ export function ConnectGitHubDialog({
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="sm:max-w-[520px] bg-[#161B22] border-[#30363D] text-[#F0F6FC]">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-lg sm:max-w-[520px] bg-[#161B22] border-[#30363D] text-[#F0F6FC]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base text-[#F0F6FC]">
             <GitFork className="text-[#58A6FF]" size={18} />

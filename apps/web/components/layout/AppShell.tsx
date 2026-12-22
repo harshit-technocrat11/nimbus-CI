@@ -1,64 +1,80 @@
 'use client';
 
-import React, { useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { TopBar } from './TopBar';
 import { Sidebar } from './Sidebar';
-import { ConnectGitHubDialog } from '@/components/repositories/ConnectGitHubDialog';
+import { api, type AuthUser } from '@/lib/api';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 
-interface AppShellProps {
-  children: React.ReactNode;
-}
-
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [connectModalOpen, setConnectModalOpen] = useState(false);
+  const [desktopOpen, setDesktopOpen] = useState(true);
+  const mobileToggle = useRef<HTMLButtonElement>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const pathname = usePathname();
-  const isLandingPage = pathname === '/';
+  const router = useRouter();
+  const isLanding = pathname === '/';
+  const isRunDetail = pathname.startsWith('/runs/');
+
+  useEffect(() => {
+    let active = true;
+    api.getCurrentUser().then((account) => {
+      if (active) setUser(account);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 768px)');
+    const closeMobileOnDesktop = () => {
+      if (desktop.matches) setMobileOpen(false);
+    };
+    desktop.addEventListener('change', closeMobileOnDesktop);
+    return () => desktop.removeEventListener('change', closeMobileOnDesktop);
+  }, []);
+
+  async function signOut() {
+    if (!(await api.logout())) return false;
+    setUser(null);
+    setMobileOpen(false);
+    router.push('/');
+    return true;
+  }
 
   return (
-    <div className="flex flex-col min-h-screen bg-background text-foreground">
+    <div className="min-h-dvh bg-background text-foreground">
       <TopBar
-        onToggleSidebar={isLandingPage ? undefined : () => setMobileOpen(!mobileOpen)}
-        onOpenConnectModal={() => setConnectModalOpen(true)}
+        user={user}
+        isLanding={isLanding}
+        mobileToggle={mobileToggle}
+        mobileOpen={mobileOpen}
+        desktopOpen={desktopOpen}
+        onOpenMobile={() => setMobileOpen(true)}
+        onToggleDesktop={() => setDesktopOpen((open) => !open)}
       />
-
-      {isLandingPage ? (
-        <main className="flex-1 min-w-0">
-          {children}
-        </main>
-      ) : (
-        <div className="flex flex-1">
-          <div className="hidden md:block shrink-0">
-            <Sidebar />
-          </div>
-
-          {mobileOpen && (
-            <div className="fixed inset-0 z-50 md:hidden">
-              <div
-                className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity"
-                onClick={() => setMobileOpen(false)}
-              />
-              <div className="fixed inset-y-0 left-0 z-50 w-64 bg-card p-0 shadow-xl animate-in slide-in-from-left duration-200">
-                <Sidebar onClose={() => setMobileOpen(false)} />
-              </div>
+      {isLanding ? <main id="main-content">{children}</main> : (
+        <div className={`md:grid motion-safe:md:transition-[grid-template-columns] motion-safe:md:duration-200 motion-safe:md:ease-out ${desktopOpen ? 'md:grid-cols-[13rem_minmax(0,1fr)]' : 'md:grid-cols-[0rem_minmax(0,1fr)]'} ${isRunDetail ? 'run-shell' : ''}`}>
+          <div id="desktop-sidebar" inert={!desktopOpen} className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] min-w-0 overflow-clip md:block">
+            <div className="h-full w-52">
+              <Sidebar user={user} onSignOut={signOut} />
             </div>
-          )}
-
-          <main className="flex-1 min-w-0 p-4 sm:p-6 md:p-8 max-w-[1400px]">
+          </div>
+          <main id="main-content" className={`mx-auto w-full min-w-0 max-w-[1440px] px-4 sm:px-6 lg:px-8 ${isRunDetail ? 'py-4 lg:py-6' : 'py-6 lg:py-8'}`}>
             {children}
           </main>
+          <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
+            <DialogContent id="mobile-sidebar" className="inset-y-0 left-0 top-0 h-dvh w-[min(18rem,88vw)] max-w-none translate-x-0 translate-y-0 gap-0 p-0 sm:rounded-none" aria-describedby={undefined}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                mobileToggle.current?.focus();
+              }}>
+              <DialogTitle className="sr-only">Navigation</DialogTitle>
+              <Sidebar user={user} onSignOut={signOut} onClose={() => setMobileOpen(false)} />
+            </DialogContent>
+          </Dialog>
         </div>
       )}
-
-      <ConnectGitHubDialog
-        open={connectModalOpen}
-        onClose={() => setConnectModalOpen(false)}
-        onConnected={() => {
-          setConnectModalOpen(false);
-          window.location.href = '/repositories';
-        }}
-      />
     </div>
   );
 }

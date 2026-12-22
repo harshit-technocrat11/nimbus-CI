@@ -6,13 +6,13 @@ import { AppShell } from '@/components/layout/AppShell';
 const sansFont = Inter({
   subsets: ['latin'],
   display: 'swap',
-  variable: '--font-sans',
+  variable: '--nimbus-font-sans',
 });
 
 const monoFont = JetBrains_Mono({
   subsets: ['latin'],
   display: 'swap',
-  variable: '--font-mono',
+  variable: '--nimbus-font-mono',
 });
 
 export const metadata: Metadata = {

@@ -402,7 +402,7 @@ export function StepAccordion({
 
               {/* Step Logs Drawer */}
               {isOpen && (
-                <div className="bg-[#0D1117] border-t border-[#30363D]/70 px-2 py-2 font-mono text-[11px] leading-relaxed max-h-[440px] overflow-y-auto">
+                <div className="bg-[#0D1117] border-t border-[#30363D]/70 px-2 py-2 font-mono text-[11px] leading-relaxed">
                   {displayLogs.length === 0 ? (
                     <div className="py-3 px-6 text-[#8B949E] text-xs italic">
                       {searchQuery

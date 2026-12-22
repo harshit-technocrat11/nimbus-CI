@@ -48,7 +48,6 @@ export default function RepositoriesPage() {
       <RepositoryList
         repositories={repositories}
         onOpenConnectModal={() => setConnectModalOpen(true)}
-        onRefresh={fetchRepos}
       />
 
       <ConnectGitHubDialog

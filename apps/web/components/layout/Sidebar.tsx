@@ -1,98 +1,73 @@
 'use client';
 
-import React from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { FolderGit2, PlaySquare, LayoutDashboard, GitFork } from 'lucide-react';
+import { BookOpen, ChevronDown, FolderGit2, LayoutDashboard, LogOut, PlaySquare } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { Badge } from '@/components/ui/badge';
+import type { AuthUser } from '@/lib/api';
+
+const navigation = [
+  { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+  { label: 'Repositories', href: '/repositories', icon: FolderGit2 },
+  { label: 'Run History', href: '/runs', icon: PlaySquare },
+  { label: 'Setup Guide', href: '/repositories/setup', icon: BookOpen },
+];
 
 interface SidebarProps {
+  user: AuthUser | null;
+  onSignOut: () => Promise<boolean>;
   onClose?: () => void;
 }
 
-export function Sidebar({ onClose }: SidebarProps) {
+export function Sidebar({ user, onSignOut, onClose }: SidebarProps) {
   const pathname = usePathname();
-
-  const navItems = [
-    {
-      label: 'Overview',
-      href: '/',
-      icon: LayoutDashboard,
-      active: pathname === '/',
-    },
-    {
-      label: 'Repositories',
-      href: '/repositories',
-      icon: FolderGit2,
-      active: pathname.startsWith('/repositories'),
-    },
-    {
-      label: 'Workflow Runs',
-      href: '/runs',
-      icon: PlaySquare,
-      active: pathname.startsWith('/runs'),
-    },
-    {
-      label: 'Connect GitHub',
-      href: '/connect/github',
-      icon: GitFork,
-      active: pathname.startsWith('/connect'),
-    },
-  ];
+  const current = navigation.find(({ href }) => pathname === href) ??
+    navigation.find(({ href }) => pathname.startsWith(href + '/'));
+  const [signOutError, setSignOutError] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   return (
-    <aside className="w-56 h-[calc(100vh-52px)] border-r border-border bg-[#0D1117] text-[#C9D1D9] flex flex-col justify-between p-3 select-none">
-      <div className="space-y-4">
-        <div>
-          <p className="px-2.5 py-1 text-[10px] font-bold text-[#8B949E] uppercase tracking-wider">
-            Menu
-          </p>
-          <nav className="mt-1 space-y-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={onClose}
-                  className={cn(
-                    "flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors",
-                    item.active
-                      ? "bg-[#161B22] text-[#58A6FF] font-semibold border border-[#30363D]"
-                      : "text-[#8B949E] hover:bg-[#161B22] hover:text-[#F0F6FC] border border-transparent"
-                  )}
-                >
-                  <Icon
-                    size={15}
-                    className={item.active ? "text-[#58A6FF]" : "text-[#8B949E]"}
-                  />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-      </div>
-
-      {/* GitHub App Connection Status */}
-      <div className="pt-3 border-t border-[#30363D]">
-        <Link
-          href="/connect/github"
-          className="flex items-center justify-between px-2.5 py-2 rounded-md bg-[#161B22] border border-[#30363D] hover:border-[#58A6FF]/40 transition-colors"
-        >
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-            </span>
-            <span className="text-[11px] font-medium text-[#F0F6FC]">GitHub App</span>
+    <aside className="flex h-full min-h-0 flex-col justify-between gap-6 overflow-y-auto border-r bg-background px-3 pb-4 pt-14 md:pt-5">
+      <nav aria-label="Main navigation" className="space-y-1">
+        {navigation.map(({ label, href, icon: Icon }) => {
+          const active = current?.href === href;
+          return (
+            <Link key={href} href={href} onClick={onClose} aria-current={active ? 'page' : undefined}
+              className={cn('flex min-h-10 items-center gap-3 rounded-md border border-transparent px-3 text-sm font-medium transition-colors',
+                active ? 'border-primary/20 bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
+              <Icon size={16} aria-hidden="true" />
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+      {user && <div className="border-t pt-3">
+        <details className="rounded-lg border bg-card/60">
+          <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm [&::-webkit-details-marker]:hidden">
+            {user?.avatarUrl ? (
+              <img src={user.avatarUrl} alt="" width={30} height={30} className="size-[30px] shrink-0 rounded-full" />
+            ) : (
+              <span className="grid size-[30px] shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+                {user.githubUsername.slice(0, 2).toUpperCase()}
+              </span>
+            )}
+            <span className="flex-1 truncate font-medium">{user.githubUsername}</span>
+            <ChevronDown size={14} className="shrink-0 text-muted-foreground" />
+          </summary>
+          <div className="space-y-1 border-t p-1.5">
+              <Button variant="ghost" size="sm" className="w-full justify-start gap-2" disabled={signingOut} onClick={async () => {
+                setSigningOut(true);
+                setSignOutError(!(await onSignOut()));
+                setSigningOut(false);
+              }}>
+                <LogOut size={14} /> Sign out
+              </Button>
+            {signOutError && <p role="alert" className="px-2 text-xs text-destructive">Could not sign out. Try again.</p>}
           </div>
-          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-emerald-950/60 text-emerald-400 border-emerald-500/30">
-            Connected
-          </Badge>
-        </Link>
-      </div>
+        </details>
+      </div>}
     </aside>
   );
 }

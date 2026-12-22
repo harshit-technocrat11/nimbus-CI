@@ -61,8 +61,7 @@ const config: Config = {
       },
       fontFamily: {
         sans: [
-          "GitLab Sans",
-          "Inter",
+          "var(--nimbus-font-sans)",
           "-apple-system",
           "BlinkMacSystemFont",
           "Segoe UI",
@@ -70,8 +69,7 @@ const config: Config = {
           "sans-serif",
         ],
         mono: [
-          "GitLab Mono",
-          "JetBrains Mono",
+          "var(--nimbus-font-mono)",
           "SF Mono",
           "Menlo",
           "Consolas",

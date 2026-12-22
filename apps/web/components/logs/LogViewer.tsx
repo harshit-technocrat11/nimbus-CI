@@ -29,10 +29,12 @@ interface LogViewerProps {
   isLive?: boolean;
 }
 
+const EMPTY_LOGS: JobLog[] = [];
+
 export function LogViewer({
   jobId,
   job,
-  initialLogs = [],
+  initialLogs = EMPTY_LOGS,
   jobStatus = 'RUNNING',
   jobName,
   runnerName,
@@ -41,10 +43,11 @@ export function LogViewer({
   const targetJobId = job?.id || jobId;
   const targetStatus = job?.status || jobStatus;
   const targetName = job?.name || jobName || 'job-logs';
-  const targetLogs = initialLogs.length > 0 ? initialLogs : job?.logs || [];
+  const targetLogs = initialLogs.length > 0 ? initialLogs : job?.logs || EMPTY_LOGS;
 
   const {
     logs,
+    logError,
     connectionStatus,
     isFollowing,
     resumeFollow,
@@ -122,19 +125,19 @@ export function LogViewer({
 
   return (
     <div
-      className={`rounded-md border border-[#30363D] bg-[#0D1117] overflow-hidden flex flex-col font-mono text-xs shadow-md transition-all ${
+      className={`log-viewer flex min-h-0 flex-col overflow-hidden rounded-md border bg-background font-mono text-xs ${
         isFullscreen
-          ? 'fixed inset-3 z-50 h-[calc(100vh-1.5rem)]'
+          ? 'log-viewer-fullscreen fixed inset-3 z-50'
           : 'relative'
       }`}
     >
       {/* GitHub Actions Style Top Search & Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 border-b border-[#30363D] bg-[#161B22] select-none">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-3.5 py-2.5">
         {/* Left: Job Info & Connection Status */}
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="flex items-center gap-1.5 text-[#F0F6FC] font-semibold">
             <Terminal size={14} className="text-[#58A6FF]" />
-            <span className="font-sans text-xs">{targetName}</span>
+            <span className="font-sans text-xs">Logs</span>
           </div>
 
           <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#0D1117] border border-[#30363D] text-[10px]">
@@ -147,22 +150,23 @@ export function LogViewer({
                   : 'bg-[#8B949E]'
               }`}
             />
-            <span className="capitalize text-[#8B949E]">
-              {connectionStatus === 'connected' ? 'Live Stream' : connectionStatus}
+            <span className="capitalize text-[#8B949E]" role="status">
+              {!isLive ? 'Saved output' : connectionStatus === 'connected' ? 'Live' : connectionStatus}
             </span>
           </div>
         </div>
 
         {/* Right: Search, View Mode Toggle, Actions */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {/* Search Logs Input */}
-          <div className="relative w-40 sm:w-52">
+          <div className="relative w-full sm:w-44">
             <Search
               size={12}
               className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8B949E] pointer-events-none"
             />
             <input
-              type="text"
+              type="search"
+              aria-label="Search logs"
               placeholder="Search logs..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -174,6 +178,7 @@ export function LogViewer({
           <div className="flex items-center rounded-md border border-[#30363D] bg-[#0D1117] p-0.5">
             <button
               type="button"
+              aria-pressed={viewMode === 'steps'}
               onClick={() => setViewMode('steps')}
               className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-sans transition-colors ${
                 viewMode === 'steps'
@@ -187,6 +192,7 @@ export function LogViewer({
             </button>
             <button
               type="button"
+              aria-pressed={viewMode === 'raw'}
               onClick={() => setViewMode('raw')}
               className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-sans transition-colors ${
                 viewMode === 'raw'
@@ -207,6 +213,8 @@ export function LogViewer({
               size="icon-sm"
               onClick={() => setShowTimestamps(!showTimestamps)}
               title={showTimestamps ? 'Hide timestamps' : 'Show timestamps'}
+              aria-label={showTimestamps ? 'Hide timestamps' : 'Show timestamps'}
+              aria-pressed={showTimestamps}
               className={`h-7 w-7 text-[#8B949E] hover:text-[#F0F6FC] hover:bg-[#30363D]/40 ${
                 showTimestamps ? 'text-[#58A6FF]' : ''
               }`}
@@ -221,6 +229,8 @@ export function LogViewer({
             size="icon-sm"
             onClick={handleCopyLogs}
             title="Copy all logs"
+            aria-label={copied ? 'Logs copied' : 'Copy all logs'}
+            disabled={!logs.length}
             className="h-7 w-7 text-[#8B949E] hover:text-[#F0F6FC] hover:bg-[#30363D]/40"
           >
             {copied ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
@@ -232,6 +242,8 @@ export function LogViewer({
             size="icon-sm"
             onClick={handleDownloadLogs}
             title="Download log file"
+            aria-label="Download logs"
+            disabled={!logs.length}
             className="h-7 w-7 text-[#8B949E] hover:text-[#F0F6FC] hover:bg-[#30363D]/40"
           >
             <Download size={13} />
@@ -243,6 +255,7 @@ export function LogViewer({
             size="icon-sm"
             onClick={() => setIsFullscreen(!isFullscreen)}
             title={isFullscreen ? 'Exit full screen' : 'Full screen'}
+            aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
             className="h-7 w-7 text-[#8B949E] hover:text-[#F0F6FC] hover:bg-[#30363D]/40"
           >
             {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
@@ -250,9 +263,9 @@ export function LogViewer({
         </div>
       </div>
 
-      {/* Main Viewport */}
+      {logError && <p role="alert" className="shrink-0 border-b px-3.5 py-2 text-destructive">{logError}</p>}
       {viewMode === 'steps' ? (
-        <div className="p-3 bg-[#0D1117] min-h-[380px]">
+        <div tabIndex={0} role="region" aria-label="Step logs" className="log-viewport bg-background p-2 sm:p-3">
           <StepAccordion
             job={effectiveJob}
             logs={logs}
@@ -265,13 +278,16 @@ export function LogViewer({
         <div
           ref={logsContainerRef}
           onScroll={handleScroll}
-          className="flex-1 overflow-y-auto overflow-x-auto p-3 space-y-0.5 text-left select-text bg-[#0D1117] min-h-[420px] max-h-[600px]"
+          tabIndex={0}
+          role="region"
+          aria-label="Raw logs"
+          className="log-viewport space-y-0.5 bg-background p-3 text-left select-text"
         >
           {filteredLogs.length === 0 ? (
             <div className="py-20 text-center text-[#8B949E] text-xs">
               {searchQuery
                 ? `No logs matching "${searchQuery}"`
-                : 'Waiting for runner logs...'}
+                : isLive ? 'Waiting for runner output…' : 'No saved output for this job.'}
             </div>
           ) : (
             filteredLogs.map((log, index) => {

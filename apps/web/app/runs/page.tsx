@@ -46,8 +46,8 @@ export default function RunsPage() {
       <RunList
         runs={runs}
         showRepoColumn={true}
-        title="Workflow Runs"
-        subtitle="Global history of continuous integration pipeline executions across all repositories"
+        title="Run History"
+        subtitle="Execution history across connected repositories."
       />
     </div>
   );

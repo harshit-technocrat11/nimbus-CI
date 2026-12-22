@@ -1,27 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import {
-  Search,
-  GitBranch,
-  PlaySquare,
-  ChevronRight,
-  FolderGit2,
-  CheckCircle2,
-  XCircle,
-  Loader2,
-  Circle,
-  Clock,
-  Calendar,
-  MoreHorizontal,
-} from 'lucide-react';
-import { WorkflowRun } from '@/types/ci';
+import { ChevronRight, GitBranch, PlaySquare, Search } from 'lucide-react';
+import type { WorkflowRun } from '@/types/ci';
 import { EmptyState } from '@/components/common/EmptyState';
+import { ListPagination, listPageSize } from '@/components/common/ListPagination';
+import { StatusBadge } from '@/components/common/StatusBadge';
 import { formatDuration, formatRelativeTime, formatShortSha } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 
 interface RunListProps {
   runs: WorkflowRun[];
@@ -30,204 +17,80 @@ interface RunListProps {
   subtitle?: string;
 }
 
-export function RunList({
-  runs,
-  showRepoColumn = true,
-  title = 'All workflows',
-  subtitle = 'Showing runs from all workflows',
-}: RunListProps) {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'SUCCESS' | 'RUNNING' | 'FAILED' | 'QUEUED'>('ALL');
-
-  const filteredRuns = runs.filter((run) => {
-    const repoName = run.workflow?.repository?.name || '';
-    const branch = run.branch || '';
-    const commit = run.commitSha || '';
-    const workflowName = run.workflow?.name || '';
-
-    const matchesSearch =
-      repoName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      branch.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      commit.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      workflowName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      run.id.toLowerCase().includes(searchQuery.toLowerCase());
-
-    if (!matchesSearch) return false;
-    if (statusFilter === 'ALL') return true;
-    return run.status === statusFilter;
+export function RunList({ runs, showRepoColumn = true, title = 'Runs', subtitle }: RunListProps) {
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('');
+  const [offset, setOffset] = useState(0);
+  const term = query.trim().toLowerCase();
+  const filtered = runs.filter((run) => {
+    const repo = run.workflow?.repository;
+    return (!status || run.status === status) &&
+      [repo?.name, repo?.owner, run.workflow?.name, run.branch, run.commitSha, run.id]
+        .some((value) => value?.toLowerCase().includes(term));
   });
+  const pageOffset = Math.min(offset, Math.floor(Math.max(0, filtered.length - 1) / listPageSize) * listPageSize);
 
   return (
-    <div className="space-y-4">
-      {/* GitHub Actions Header & Filter Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-1 border-b border-[#30363D]/60">
+    <section className="space-y-4" aria-label={title}>
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-[#F0F6FC]">
-            {title}
-          </h1>
-          {subtitle && (
-            <p className="text-xs text-[#8B949E] mt-0.5">{subtitle}</p>
-          )}
+          {showRepoColumn ? <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1> : <h2 className="text-lg font-semibold">{title}</h2>}
+          {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
         </div>
-
-        {/* Filter workflow runs search */}
-        <div className="relative w-full sm:w-72">
-          <Search
-            size={13}
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8B949E] pointer-events-none"
-          />
-          <Input
-            placeholder="Filter workflow runs"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-8 h-8 text-xs bg-[#0D1117] border-[#30363D] text-[#F0F6FC] placeholder:text-[#8B949E] focus:border-[#58A6FF]"
-          />
-        </div>
-      </div>
-
-      {/* Workflow Run Card List (matching GitHub Actions screenshot) */}
-      <div className="rounded-md border border-[#30363D] bg-[#0D1117] overflow-hidden">
-        {/* Subheader summary & dropdown filters */}
-        <div className="flex items-center justify-between px-4 py-2.5 bg-[#161B22] border-b border-[#30363D] text-xs text-[#8B949E]">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-[#F0F6FC]">
-              {filteredRuns.length} workflow runs
-            </span>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="relative min-w-0 flex-1 sm:w-56">
+            <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input aria-label="Search runs" placeholder="Search runs" value={query} onChange={(event) => {
+              setQuery(event.target.value);
+              setOffset(0);
+            }} className="h-9 pl-8" />
           </div>
-
-          <div className="flex items-center gap-2 sm:gap-3 text-[11px]">
-            {(['ALL', 'SUCCESS', 'RUNNING', 'FAILED'] as const).map((filter) => (
-              <button
-                key={filter}
-                type="button"
-                onClick={() => setStatusFilter(filter)}
-                className={`transition-colors ${
-                  statusFilter === filter
-                    ? 'text-[#58A6FF] font-semibold'
-                    : 'text-[#8B949E] hover:text-[#F0F6FC]'
-                }`}
-              >
-                {filter === 'ALL' ? 'All' : filter.charAt(0) + filter.slice(1).toLowerCase()}
-              </button>
-            ))}
-          </div>
+          <select aria-label="Run status" className="h-9 rounded-md border bg-card px-2 text-sm" value={status} onChange={(event) => {
+            setStatus(event.target.value);
+            setOffset(0);
+          }}>
+            <option value="">All statuses</option>
+            <option value="QUEUED">Queued</option>
+            <option value="RUNNING">Running</option>
+            <option value="SUCCESS">Passed</option>
+            <option value="FAILED">Failed</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
         </div>
-
-        {/* Runs List Items */}
-        {filteredRuns.length === 0 ? (
-          <div className="p-8">
-            <EmptyState
-              icon={<PlaySquare size={24} />}
-              title={searchQuery ? 'No workflow runs match filter' : 'No workflow runs recorded'}
-              description={
-                searchQuery
-                  ? 'Try changing your search term or status filter'
-                  : 'Trigger a workflow run or push code to a connected repository to start CI execution'
-              }
-            />
+      </header>
+      <div className="overflow-hidden rounded-xl border">
+        <p className="border-b bg-card px-4 py-3 text-sm font-medium">{filtered.length} {filtered.length === 1 ? 'run' : 'runs'}</p>
+        {!filtered.length ? (
+          <div className="p-4">
+            <EmptyState icon={<PlaySquare size={22} />} title={query || status ? 'No matching runs' : 'No runs yet'}
+              description={query || status ? 'Try another search or status.' : 'Push a commit to a connected repository or start a workflow manually.'} />
           </div>
         ) : (
-          <div className="divide-y divide-[#30363D]/60">
-            {filteredRuns.map((run) => {
-              const repo = run.workflow?.repository;
-              const runDisplayNumber = run.id.replace('run-', '');
-              const commitSha = run.commitSha ? formatShortSha(run.commitSha) : null;
-              const workflowName = run.workflow?.name || 'Nimbus CI';
-
-              return (
-                <div
-                  key={run.id}
-                  className="flex items-center justify-between px-4 py-3 hover:bg-[#161B22]/60 transition-colors group"
-                >
-                  {/* Left: Status Icon + Title + Metadata */}
-                  <div className="flex items-start gap-3 min-w-0 flex-1 pr-4">
-                    {/* Status Icon */}
-                    <div className="pt-0.5 shrink-0">
-                      {run.status === 'SUCCESS' ? (
-                        <CheckCircle2 size={16} className="text-[#3FB950] fill-[#3FB950]/15" />
-                      ) : run.status === 'FAILED' ? (
-                        <XCircle size={16} className="text-[#F85149] fill-[#F85149]/15" />
-                      ) : run.status === 'RUNNING' ? (
-                        <Loader2 size={16} className="text-[#58A6FF] animate-spin" />
-                      ) : (
-                        <Circle size={16} className="text-[#8B949E]" />
-                      )}
-                    </div>
-
-                    {/* Run Title & Subtitle */}
-                    <div className="min-w-0 space-y-0.5">
-                      <Link
-                        href={`/runs/${run.id}`}
-                        className="font-bold text-xs text-[#F0F6FC] hover:text-[#58A6FF] transition-colors truncate block"
-                      >
-                        {workflowName}
-                      </Link>
-
-                      <div className="text-[11px] text-[#8B949E] flex items-center gap-1.5 flex-wrap">
-                        <span>
-                          {workflowName} #{runDisplayNumber}:
-                        </span>
-                        {commitSha ? (
-                          <>
-                            <span>Commit</span>
-                            <span className="font-mono text-[#58A6FF] hover:underline">
-                              {commitSha}
-                            </span>
-                          </>
-                        ) : null}
-                        {repo && (
-                          <span className="truncate">
-                            in {repo.owner}/{repo.name}
-                          </span>
-                        )}
-                      </div>
+          <ul className="divide-y divide-border">
+            {filtered.slice(pageOffset, pageOffset + listPageSize).map((run) => (
+              <li key={run.id}>
+                <Link href={'/runs/' + run.id} className="grid min-h-20 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-3 hover:bg-card/65 sm:grid-cols-[minmax(0,1fr)_auto_6rem_auto] sm:gap-4">
+                  <div className="min-w-0">
+                    <p className="break-words text-sm font-semibold">{run.workflow?.name || 'Workflow run'}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                      {showRepoColumn && run.workflow?.repository && <span className="break-all">{run.workflow.repository.name}</span>}
+                      <span className="inline-flex min-w-0 items-center gap-1 break-all"><GitBranch size={12} className="shrink-0" />{run.branch}</span>
+                      {run.commitSha && <code>{formatShortSha(run.commitSha)}</code>}
                     </div>
                   </div>
-
-                  {/* Middle: Branch Badge */}
-                  {run.branch && (
-                    <div className="hidden md:flex items-center px-3">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full bg-[#161B22] border border-[#30363D] text-[#58A6FF]">
-                        <GitBranch size={10} />
-                        <span>{run.branch}</span>
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Right: Date & Duration & More Menu */}
-                  <div className="flex items-center gap-4 text-xs text-[#8B949E] shrink-0 text-right">
-                    <div className="space-y-0.5 min-w-[90px]">
-                      <div className="flex items-center justify-end gap-1.5 text-[11px]">
-                        <Calendar size={11} className="text-[#8B949E]" />
-                        <span>{formatRelativeTime(run.createdAt)}</span>
-                      </div>
-
-                      <div className="flex items-center justify-end gap-1.5 font-mono text-[11px]">
-                        <Clock size={11} className="text-[#8B949E]" />
-                        <span>
-                          {run.durationSeconds
-                            ? formatDuration(run.durationSeconds)
-                            : formatDuration(run.startedAt, run.completedAt)}
-                        </span>
-                      </div>
-                    </div>
-
-                    <Link href={`/runs/${run.id}`}>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className="h-7 w-7 text-[#8B949E] hover:text-[#F0F6FC] hover:bg-[#30363D]/40"
-                      >
-                        <MoreHorizontal size={14} />
-                      </Button>
-                    </Link>
+                  <div className="text-right"><StatusBadge status={run.status} /></div>
+                  <div className="col-span-2 flex gap-2 text-xs text-muted-foreground sm:col-span-1 sm:block sm:text-right">
+                    <p>{formatRelativeTime(run.createdAt)}</p>
+                    <p className="font-mono">{formatDuration(run.startedAt, run.completedAt)}</p>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                  <ChevronRight size={15} className="hidden text-muted-foreground sm:block" aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
         )}
+        <ListPagination count={filtered.length} offset={pageOffset} onChange={setOffset} label="runs" />
       </div>
-    </div>
+    </section>
   );
 }

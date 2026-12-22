@@ -7,7 +7,6 @@ import {
   GitBranch,
   ExternalLink,
   Play,
-  ChevronLeft,
   RefreshCw,
   Layers,
   Clock,
@@ -19,6 +18,7 @@ import { RunList } from '@/components/runs/RunList';
 import { RunCIDialog } from '@/components/runs/RunCIDialog';
 import { CardSkeletonList } from '@/components/common/LoadingSkeleton';
 import { ErrorState } from '@/components/common/ErrorState';
+import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -89,14 +89,7 @@ export default function RepositoryDetailPage({
 
   return (
     <div className="space-y-5">
-      {/* Back Link */}
-      <Link
-        href="/repositories"
-        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors group"
-      >
-        <ChevronLeft size={14} className="group-hover:-translate-x-0.5 transition-transform" />
-        <span>Back to Repositories</span>
-      </Link>
+      <Breadcrumbs items={[{ label: 'Repositories', href: '/repositories' }, { label: repository.name }]} />
 
       {/* Repository Header Card */}
       <Card className="p-5 bg-[#161B22] border-[#30363D]">
@@ -106,7 +99,7 @@ export default function RepositoryDetailPage({
               <div className="w-8 h-8 rounded-md bg-[#21262D] text-[#58A6FF] flex items-center justify-center border border-[#30363D]">
                 <FolderGit2 size={18} />
               </div>
-              <h1 className="text-base sm:text-lg font-semibold text-foreground tracking-tight flex items-center gap-1.5">
+              <h1 className="min-w-0 break-all text-xl sm:text-2xl font-semibold text-foreground tracking-tight">
                 <span className="text-muted-foreground font-normal">{repository.owner} /</span>
                 <span>{repository.name}</span>
               </h1>
@@ -196,7 +189,7 @@ export default function RepositoryDetailPage({
 
         {/* Tab 1: Run History */}
         {activeTab === 'runs' && (
-          <RunList runs={runs} showRepoColumn={false} />
+          <RunList runs={runs} showRepoColumn={false} title="Run history" />
         )}
 
         {/* Tab 2: Workflows Definition */}
@@ -237,15 +230,6 @@ export default function RepositoryDetailPage({
                     {lastWfRun && (
                       <StatusBadge status={lastWfRun.status} size="small" />
                     )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setRunModalOpen(true)}
-                      className="gap-1.5 h-7 text-xs"
-                    >
-                      <Play size={11} className="fill-current" />
-                      <span>Run</span>
-                    </Button>
                   </div>
                 </Card>
               );
