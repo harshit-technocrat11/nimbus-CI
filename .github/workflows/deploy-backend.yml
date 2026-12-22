@@ -53,7 +53,9 @@ jobs:
 
       - name: Lowercase repository owner for image tags
         id: repo_owner
-        run: echo "OWNER=$(echo ${{ github.repository_owner }} | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+        env:
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+        run: echo "OWNER=${REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
 
       - name: Build and Push Docker Image
         uses: docker/build-push-action@v5
@@ -67,15 +69,14 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-#  Deploy to EC2 , and pull from GHCR
   deploy-ec2:
     name: Deploy to EC2
     needs: build-and-push
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
         env:
@@ -87,65 +88,52 @@ jobs:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER || 'ubuntu' }}
           key: ${{ secrets.EC2_SSH_KEY }}
-          script_stop: true
+          command_timeout: 12m
           envs: GITHUB_TOKEN,GITHUB_ACTOR,GITHUB_REPO,GITHUB_SHA
           script: |
-            set -e
-            echo "🚀 [1/5] Setting up environment paths & permissions..."
-            export PATH="/usr/local/bin:/usr/bin:/bin:$HOME/.local/share/pnpm:$PATH"
-            export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-            sudo chmod 644 /etc/rancher/k3s/k3s.yaml 2>/dev/null || true
+            set -eu
+            set -o pipefail
 
-            REPO_OWNER=$(echo "$GITHUB_ACTOR" | tr '[:upper:]' '[:lower:]')
+            owner=$(printf '%s' "${GITHUB_REPO%%/*}" | tr '[:upper:]' '[:lower:]')
+            release=$(mktemp -d)
+            trap 'rm -rf -- "$release"' EXIT
+            git -C "$release" init --quiet
+            git -C "$release" fetch --quiet --depth=1 "https://github.com/$GITHUB_REPO.git" "$GITHUB_SHA"
+            git -C "$release" checkout --quiet --detach FETCH_HEAD
 
-            echo "📥 [2/5] Syncing latest code and database schema on EC2..."
-            mkdir -p $HOME/nimbus_ci
-            cd $HOME/nimbus_ci
+            echo "Preparing Kubernetes manifests for $GITHUB_SHA"
+            sudo k3s kubectl get namespace default >/dev/null
+            manifest_dir="$release/infra/k8s"
+            cat > "$manifest_dir/kustomization.yaml" <<EOF
+            apiVersion: kustomize.config.k8s.io/v1beta1
+            kind: Kustomization
+            resources:
+              - api-deploy.yaml
+              - worker-deployment.yaml
+              - streamer-deployment.yaml
+              - metrics-deployment.yaml
+              - prometheus-deploy.yaml
+              - ingress.yaml
+            images:
+            EOF
 
-            if [ ! -d ".git" ]; then
-              git init
-            fi
+            for service in api worker streamer metrics; do
+              image="ghcr.io/$owner/nimbus-ci-$service"
+              cat >> "$manifest_dir/kustomization.yaml" <<EOF
+              - name: nimbus-ci-$service
+                newName: $image
+                newTag: "$GITHUB_SHA"
+            EOF
+              echo "Pulling $image:$GITHUB_SHA"
+              if ! sudo k3s crictl pull "$image:$GITHUB_SHA"; then
+                sudo k3s crictl pull --creds "$GITHUB_ACTOR:$GITHUB_TOKEN" "$image:$GITHUB_SHA"
+              fi
+            done
 
-            git remote set-url origin https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPO}.git 2>/dev/null || git remote add origin https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPO}.git
-            git fetch origin main
-            git reset --hard origin/main
+            sudo k3s kubectl -n default apply -k "$manifest_dir" --dry-run=server
+            sudo k3s kubectl -n default apply -k "$manifest_dir"
 
-            pnpm install
-            pnpm --filter @nimbus-ci/db run db:generate
-            pnpm --filter @nimbus-ci/db run db:push
-
-            echo "🧹 [3/5] Cleaning up any old evicted/failed pods..."
-            sudo kubectl get pods -A 2>/dev/null | grep -E "Evicted|Error|ContainerStatusUnknown" | awk '{print $2 " -n " $1}' | xargs -r -n3 sudo kubectl delete pod 2>/dev/null || true
-
-            echo "🔄 [4/5] Deploying pre-built images from GHCR..."
-            if command -v kubectl >/dev/null 2>&1 && sudo kubectl cluster-info >/dev/null 2>&1; then
-              echo "Pulling images directly into K3s containerd..."
-              echo "$GITHUB_TOKEN" | sudo k3s ctr images login ghcr.io -u "$GITHUB_ACTOR" --password-stdin 2>/dev/null || true
-
-              for svc in api worker streamer metrics; do
-                IMAGE_TAG="ghcr.io/${REPO_OWNER}/nimbus-ci-${svc}:latest"
-                echo "Pulling $IMAGE_TAG..."
-                sudo k3s ctr -n k8s.io images pull "$IMAGE_TAG" || true
-              done
-
-              echo "Applying Kubernetes manifests with GHCR images..."
-              sed -i "s|image: nimbus-ci-\([a-z]*\):latest|image: ghcr.io/${REPO_OWNER}/nimbus-ci-\1:latest|g" infra/k8s/*.yaml
-              sudo kubectl apply -f infra/k8s/
-              sudo kubectl rollout restart deployment nimbus-api nimbus-worker nimbus-streamer nimbus-metrics || true
-            elif command -v docker >/dev/null 2>&1; then
-              echo "Updating Docker Compose with GHCR images..."
-              echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-              sed -i "s|image: .*nimbus-ci-\([a-z]*\).*|image: ghcr.io/${REPO_OWNER}/nimbus-ci-\1:latest|g" infra/docker-compose.yaml
-              docker compose -f infra/docker-compose.yaml pull
-              docker compose -f infra/docker-compose.yaml up -d --remove-orphans
-            fi
-
-            echo "🧹 Reclaiming disk space on EC2..."
-            sudo docker image prune -af --filter "until=24h" 2>/dev/null || true
-
-            echo "✅ [5/5] Deployment complete! Cluster status:"
-            if command -v kubectl >/dev/null 2>&1 && sudo kubectl cluster-info >/dev/null 2>&1; then
-              sudo kubectl get pods -o wide
-            else
-              docker ps
-            fi
+            for service in api worker streamer metrics; do
+              sudo k3s kubectl -n default rollout status "deployment/nimbus-$service" --timeout=180s
+            done
+            sudo k3s kubectl -n default get deployment nimbus-api nimbus-worker nimbus-streamer nimbus-metrics -o wide
