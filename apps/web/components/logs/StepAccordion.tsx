@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import {
   ChevronRight,
   CheckCircle2,
@@ -9,22 +9,14 @@ import {
   Circle,
   Copy,
   Check,
-  Search,
-  Maximize2,
-  Minimize2,
-  Terminal,
-  Download,
-  MinusCircle,
 } from 'lucide-react';
-import { Job, JobLog, JobStatus } from '@/types/ci';
+import type { Job, JobLog } from '@/types/ci';
 import { formatDuration, copyToClipboard } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
 
 export interface StepItem {
   id: string;
   name: string;
-  command?: string;
-  status: 'SUCCESS' | 'FAILED' | 'RUNNING' | 'QUEUED' | 'SKIPPED';
+  status: 'SUCCESS' | 'FAILED' | 'RUNNING' | 'QUEUED' | 'UNKNOWN';
   durationSeconds: number;
   logs: JobLog[];
   lineOffset: number; 
@@ -33,216 +25,72 @@ export interface StepItem {
 interface StepAccordionProps {
   job: Job;
   logs: JobLog[];
-  isLive?: boolean;
   searchQuery?: string;
 }
 
 export function StepAccordion({
   job,
   logs,
-  isLive = false,
   searchQuery = '',
 }: StepAccordionProps) {
-  const [openSteps, setOpenSteps] = useState<Record<string, boolean>>({});
+  const [openSteps, setOpenSteps] = useState<Record<string, boolean> | null>(null);
   const [copiedStepId, setCopiedStepId] = useState<string | null>(null);
+  const query = searchQuery.trim().toLowerCase();
 
-  const steps: StepItem[] = useMemo(() => {
-    const rawCommands = job.commands && job.commands.length > 0 ? job.commands : [];
-
-    interface StepDef {
-      id: string;
-      name: string;
-      command?: string;
-    }
-
-    const stepDefs: StepDef[] = [
-      { id: 'step-setup', name: 'Set up job' },
-      { id: 'step-checkout', name: 'Checkout repository Code' },
-      ...rawCommands.map((cmd, idx) => ({
-        id: `step-cmd-${idx}`,
-        name: cmd.startsWith('Run ') ? cmd : `Run ${cmd}`,
-        command: cmd,
-      })),
-      { id: 'step-complete', name: 'Complete job' },
-    ];
-
-    const stepLogsMap: Record<string, JobLog[]> = {};
-    stepDefs.forEach((s) => {
-      stepLogsMap[s.id] = [];
-    });
-
-    let currentStepId = 'step-setup';
-
-    logs.forEach((log) => {
-      const msg = log.message || '';
-
-   
-      if (msg.includes('▶️ Step:')) {
-        const matchedCmd = rawCommands.find((c) => msg.includes(c));
-        if (matchedCmd) {
-          const idx = rawCommands.indexOf(matchedCmd);
-          currentStepId = `step-cmd-${idx}`;
-        }
-      } else if (
-        msg.toLowerCase().includes('checking out') ||
-        msg.toLowerCase().includes('cloning into') ||
-        msg.toLowerCase().includes('checkout commit') ||
-        msg.toLowerCase().includes('fetching the repository')
-      ) {
-        currentStepId = 'step-checkout';
-      } else if (
-        msg.toLowerCase().includes('removing container') ||
-        msg.toLowerCase().includes('job completed') ||
-        msg.toLowerCase().includes('post job cleanup')
-      ) {
-        currentStepId = 'step-complete';
-      }
-
-      const targetBucket = stepLogsMap[currentStepId] ?? stepLogsMap['step-setup'];
-      if (targetBucket) {
-        targetBucket.push(log);
-      }
-    });
-
-    const cmd0Logs = stepLogsMap['step-cmd-0'];
-    if (
-      rawCommands.length > 0 &&
-      cmd0Logs &&
-      cmd0Logs.length === 0 &&
-      logs.length > 0
-    ) {
-      const allLogs = [...logs];
-      const setupSlice = allLogs.slice(0, Math.min(3, allLogs.length));
-      const rest = allLogs.slice(3);
-      stepLogsMap['step-setup'] = setupSlice;
-      stepLogsMap['step-cmd-0'] = rest;
-    }
-
-    let runningStepEncountered = false;
-    let failedStepEncountered = false;
-    let cumulativeLineCount = 1;
-
-    return stepDefs.map((def, idx) => {
-      const stepLogs = stepLogsMap[def.id] || [];
-      const lineOffset = cumulativeLineCount;
-      cumulativeLineCount += Math.max(stepLogs.length, 1);
-
-      let status: 'SUCCESS' | 'FAILED' | 'RUNNING' | 'QUEUED' | 'SKIPPED' = 'QUEUED';
-
-      if (job.status === 'SUCCESS') {
-        status = 'SUCCESS';
-      } else if (job.status === 'FAILED') {
-        const hasFailedLog = stepLogs.some(
-          (l) =>
-            l.stream === 'STDERR' ||
-            l.message.includes('❌') ||
-            l.message.includes('failed with exit code') ||
-            l.message.toLowerCase().includes('fatal:')
-        );
-
-        if (hasFailedLog || (!failedStepEncountered && idx === stepDefs.length - 2)) {
-          status = 'FAILED';
-          failedStepEncountered = true;
-        } else if (failedStepEncountered) {
-          status = 'SKIPPED';
-        } else {
-          status = 'SUCCESS';
-        }
-      } else if (job.status === 'RUNNING') {
-        if (!runningStepEncountered) {
-          if (stepLogs.length > 0 && idx === stepDefs.length - 1) {
-            status = 'RUNNING';
-            runningStepEncountered = true;
-          } else if (stepLogs.length > 0) {
-            const nextDef = stepDefs[idx + 1];
-            if (!nextDef || (stepLogsMap[nextDef.id] || []).length === 0) {
-              status = 'RUNNING';
-              runningStepEncountered = true;
-            } else {
-              status = 'SUCCESS';
-            }
-          } else {
-            status = 'RUNNING';
-            runningStepEncountered = true;
-          }
-        } else {
-          status = 'QUEUED';
-        }
-      } else {
-        status = 'QUEUED';
-      }
-
-      // Duration approximation from logs timestamps
-      let duration = 0;
-      const firstLog = stepLogs[0];
-      const lastLog = stepLogs[stepLogs.length - 1];
-      if (stepLogs.length >= 2 && firstLog && lastLog) {
-        const t1 = new Date(firstLog.createdAt).getTime();
-        const t2 = new Date(lastLog.createdAt).getTime();
-        duration = Math.max(0, Math.round((t2 - t1) / 1000));
-      } else if (status === 'SUCCESS') {
-        duration = idx === 1 ? 1 : idx === stepDefs.length - 1 ? 0 : 3;
-      }
-
-      return {
-        id: def.id,
-        name: def.name,
-        command: def.command,
-        status,
-        durationSeconds: duration,
-        logs: stepLogs,
-        lineOffset,
-      };
-    });
-  }, [job, logs]);
-
-  // Auto-expand the active running step, failed step, or first step by default
-  useEffect(() => {
-    setOpenSteps((prev) => {
-      // If user already interacted, preserve their toggles
-      if (Object.keys(prev).length > 0) return prev;
-
-      const initial: Record<string, boolean> = {};
-      const failed = steps.find((s) => s.status === 'FAILED');
-      const running = steps.find((s) => s.status === 'RUNNING');
-
-      if (failed) {
-        initial[failed.id] = true;
-      } else if (running) {
-        initial[running.id] = true;
-      } else {
-        const primary = steps.find((s) => s.id.startsWith('step-cmd-')) || steps[1] || steps[0];
-        if (primary) initial[primary.id] = true;
-      }
-      return initial;
-    });
-  }, [steps]);
-
-  // If search query changes, auto-expand steps containing matching logs
-  useEffect(() => {
-    if (!searchQuery.trim()) return;
-    const q = searchQuery.toLowerCase();
-    const newOpen: Record<string, boolean> = {};
-
-    steps.forEach((step) => {
-      const hasMatch =
-        step.name.toLowerCase().includes(q) ||
-        step.logs.some((l) => l.message.toLowerCase().includes(q));
-      if (hasMatch) {
-        newOpen[step.id] = true;
-      }
-    });
-
-    if (Object.keys(newOpen).length > 0) {
-      setOpenSteps((prev) => ({ ...prev, ...newOpen }));
-    }
-  }, [searchQuery, steps]);
-
-  const toggleStep = (stepId: string) => {
-    setOpenSteps((prev) => ({
-      ...prev,
-      [stepId]: !prev[stepId],
+  const steps = useMemo(() => {
+    const commands = job.commands ?? [];
+    const ungrouped: StepItem = {
+      id: 'job-output', name: 'Job output', status: 'UNKNOWN', durationSeconds: 0, logs: [], lineOffset: 1,
+    };
+    const steps: StepItem[] = commands.map((command, index) => ({
+      id: 'step-' + index,
+      name: command.startsWith('Run ') ? command : 'Run ' + command,
+      status: job.status === 'QUEUED' || job.status === 'RUNNING' ? 'QUEUED' : 'UNKNOWN',
+      durationSeconds: 0,
+      logs: [],
+      lineOffset: 1,
     }));
+    let current = ungrouped;
+    let nextCommand = 0;
+    for (const log of logs) {
+      const message = log.message.trim();
+      if (message.startsWith('▶️ Step:')) {
+        const command = message.slice('▶️ Step:'.length).trim();
+        const index = commands.findIndex((value, i) => i >= nextCommand && value.trim() === command);
+        current = index < 0 ? ungrouped : steps[index]!;
+        if (index >= 0) {
+          current.status = job.status === 'RUNNING' || job.status === 'QUEUED' ? 'RUNNING' : 'UNKNOWN';
+          nextCommand = index + 1;
+        }
+      }
+      current.logs.push(log);
+      if (current !== ungrouped) {
+        if (message === '✅ Step completed') current.status = 'SUCCESS';
+        else if (message.startsWith('❌ Step failed with exit code')) current.status = 'FAILED';
+        if (current.status === 'SUCCESS' || current.status === 'FAILED') {
+          const first = current.logs[0];
+          if (first) current.durationSeconds = Math.max(0, Math.round((Date.parse(log.createdAt) - Date.parse(first.createdAt)) / 1000));
+          current = ungrouped;
+        }
+      }
+    }
+    let lineOffset = 1;
+    return (ungrouped.logs.length ? [ungrouped, ...steps] : steps).map((step) => {
+      const next = { ...step, lineOffset };
+      lineOffset += step.logs.length;
+      return next;
+    });
+  }, [job.commands, job.status, logs]);
+
+  const primaryStep = steps.find((step) => step.status === 'FAILED') ??
+    steps.find((step) => step.status === 'RUNNING') ??
+    steps.find((step) => step.logs.length > 0);
+  const defaultOpen = primaryStep ? { [primaryStep.id]: true } : {};
+  const toggleStep = (stepId: string) => {
+    setOpenSteps((previous) => {
+      const selection = previous ?? defaultOpen;
+      return { ...selection, [stepId]: !selection[stepId] };
+    });
   };
 
   const expandAll = () => {
@@ -267,17 +115,11 @@ export function StepAccordion({
   return (
     <div className="rounded-md border border-[#30363D] bg-[#0D1117] overflow-hidden text-[#C9D1D9] select-text">
       {/* Controls Bar */}
-      <div className="flex items-center justify-between px-3.5 py-2 bg-[#161B22] border-b border-[#30363D] text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-card px-3.5 py-2 text-xs">
         <div className="flex items-center gap-2 text-[#8B949E]">
           <span className="font-mono text-[11px]">
-            {steps.length} steps • {logs.length} total lines
+            {logs.length} log entries
           </span>
-          {isLive && (
-            <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 font-medium">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              Live streaming
-            </span>
-          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -302,7 +144,8 @@ export function StepAccordion({
       {/* Step Rows Accordion */}
       <div className="divide-y divide-[#30363D]/60">
         {steps.map((step) => {
-          const isOpen = !!openSteps[step.id];
+          const match = query && (step.name.toLowerCase().includes(query) || step.logs.some((log) => log.message.toLowerCase().includes(query)));
+          const isOpen = Boolean(openSteps ? openSteps[step.id] : match || defaultOpen[step.id]);
           const hasLogs = step.logs.length > 0;
 
           // Filter logs by search query if present
@@ -317,6 +160,7 @@ export function StepAccordion({
               {/* Step Dropdown Header */}
               <button
                 type="button"
+                aria-expanded={isOpen}
                 onClick={() => toggleStep(step.id)}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 text-left transition-colors select-none ${
                   isOpen
@@ -348,11 +192,6 @@ export function StepAccordion({
                     <Loader2
                       size={15}
                       className="text-[#58A6FF] shrink-0 animate-spin"
-                    />
-                  ) : step.status === 'SKIPPED' ? (
-                    <MinusCircle
-                      size={15}
-                      className="text-[#8B949E]/60 shrink-0"
                     />
                   ) : (
                     <Circle
@@ -391,11 +230,7 @@ export function StepAccordion({
                   )}
 
                   <span className="text-xs font-mono text-[#8B949E] min-w-[32px] text-right">
-                    {step.status === 'QUEUED'
-                      ? ''
-                      : step.durationSeconds > 0
-                      ? formatDuration(step.durationSeconds)
-                      : '0s'}
+                    {step.durationSeconds > 0 ? formatDuration(step.durationSeconds) : ''}
                   </span>
                 </div>
               </button>
@@ -408,7 +243,7 @@ export function StepAccordion({
                       {searchQuery
                         ? `No lines matching "${searchQuery}" in this step`
                         : step.status === 'QUEUED'
-                        ? 'Step is queued...'
+                        ? 'No output for this step yet.'
                         : 'No output recorded for this step'}
                     </div>
                   ) : (

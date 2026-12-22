@@ -48,6 +48,7 @@ export function LogViewer({
   const {
     logs,
     logError,
+    loadingSavedLogs,
     connectionStatus,
     isFollowing,
     resumeFollow,
@@ -56,7 +57,6 @@ export function LogViewer({
   } = useWorkflowStream({
     jobId: targetJobId,
     initialLogs: targetLogs,
-    jobStatus: targetStatus,
     isLive,
   });
 
@@ -65,6 +65,11 @@ export function LogViewer({
   const [showTimestamps, setShowTimestamps] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const connectionLabel = !isLive
+    ? 'Saved output'
+    : connectionStatus === 'connected'
+      ? 'Connected'
+      : connectionStatus === 'offline' ? 'Disconnected' : connectionStatus;
 
   // Construct effective job object for StepAccordion
   const effectiveJob: Job = useMemo(() => {
@@ -143,15 +148,15 @@ export function LogViewer({
           <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#0D1117] border border-[#30363D] text-[10px]">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                connectionStatus === 'connected'
-                  ? 'bg-[#3FB950] animate-pulse'
-                  : connectionStatus === 'reconnecting'
-                  ? 'bg-amber-400 animate-ping'
+                isLive && (connectionStatus === 'connected' || connectionStatus === 'live')
+                  ? 'bg-[#3FB950]'
+                  : isLive && (connectionStatus === 'connecting' || connectionStatus === 'reconnecting')
+                  ? 'bg-amber-400'
                   : 'bg-[#8B949E]'
               }`}
             />
             <span className="capitalize text-[#8B949E]" role="status">
-              {!isLive ? 'Saved output' : connectionStatus === 'connected' ? 'Live' : connectionStatus}
+              {connectionLabel}
             </span>
           </div>
         </div>
@@ -264,12 +269,15 @@ export function LogViewer({
       </div>
 
       {logError && <p role="alert" className="shrink-0 border-b px-3.5 py-2 text-destructive">{logError}</p>}
-      {viewMode === 'steps' ? (
+      {!logs.length ? (
+        <div className="log-viewport px-4 py-12 text-center text-muted-foreground">
+          {loadingSavedLogs ? 'Loading saved logs…' : isLive ? 'No output recorded yet.' : 'No output was saved for this job.'}
+        </div>
+      ) : viewMode === 'steps' ? (
         <div tabIndex={0} role="region" aria-label="Step logs" className="log-viewport bg-background p-2 sm:p-3">
           <StepAccordion
             job={effectiveJob}
             logs={logs}
-            isLive={isLive}
             searchQuery={searchQuery}
           />
         </div>

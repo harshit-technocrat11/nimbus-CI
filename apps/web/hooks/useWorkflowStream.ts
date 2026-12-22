@@ -1,13 +1,13 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback, type UIEvent } from 'react';
-import type { JobLog, JobStatus } from '../types/ci';
+import type { JobLog } from '../types/ci';
 import { api } from '../lib/api';
 
 const STREAMER_WS_URL = process.env.NEXT_PUBLIC_STREAMER_URL || 'ws://localhost:8001/ws';
 const EMPTY_LOGS: JobLog[] = [];
 
-export type ConnectionStatus = 'connected' | 'reconnecting' | 'offline';
+export type ConnectionStatus = 'connecting' | 'connected' | 'live' | 'reconnecting' | 'offline';
 
 function mergeLogs(existing: JobLog[], incoming: JobLog[]) {
   const bySequence = new Map(existing.map((log) => [log.sequence, log]));
@@ -18,17 +18,16 @@ function mergeLogs(existing: JobLog[], incoming: JobLog[]) {
 export function useWorkflowStream({
   jobId,
   initialLogs = EMPTY_LOGS,
-  jobStatus,
   isLive = true,
 }: {
   jobId?: string;
   initialLogs?: JobLog[];
-  jobStatus?: JobStatus;
   isLive?: boolean;
 }) {
   const [logs, setLogs] = useState(initialLogs);
   const [logError, setLogError] = useState('');
-  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('offline');
+  const [loadingSavedLogs, setLoadingSavedLogs] = useState(Boolean(jobId));
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(isLive ? 'connecting' : 'offline');
   const [isFollowing, setIsFollowing] = useState(true);
   const logsContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -41,8 +40,13 @@ export function useWorkflowStream({
     let disposed = false;
     let socket: WebSocket | undefined;
     let reconnect: ReturnType<typeof setTimeout> | undefined;
+    let refresh: ReturnType<typeof setInterval> | undefined;
+    let hasAttemptedConnection = false;
+    let readingSavedLogs = false;
 
     async function loadSavedLogs(id: string) {
+      if (readingSavedLogs || disposed) return;
+      readingSavedLogs = true;
       try {
         const saved = await api.getJobLogs(id);
         if (disposed) return;
@@ -50,11 +54,15 @@ export function useWorkflowStream({
         if (saved.length) setLogs((previous) => mergeLogs(previous, saved));
       } catch (error) {
         if (!disposed) setLogError(error instanceof Error ? error.message : 'Failed to load saved logs.');
+      } finally {
+        readingSavedLogs = false;
+        if (!disposed) setLoadingSavedLogs(false);
       }
     }
 
     function connect(id: string) {
-      setConnectionStatus('reconnecting');
+      setConnectionStatus(hasAttemptedConnection ? 'reconnecting' : 'connecting');
+      hasAttemptedConnection = true;
       try {
         const url = new URL(STREAMER_WS_URL);
         url.searchParams.set('jobId', id);
@@ -87,6 +95,7 @@ export function useWorkflowStream({
         } catch {
           log = { id: 'live-' + now, jobId: id, sequence: now, stream: 'STDOUT', message: event.data, createdAt: new Date(now).toISOString() };
         }
+        setConnectionStatus('live');
         setLogs((previous) => mergeLogs(previous, [log]));
       };
       socket.onclose = () => {
@@ -97,12 +106,17 @@ export function useWorkflowStream({
     }
 
     void loadSavedLogs(jobId);
-    if (isLive) connect(jobId);
-    else setConnectionStatus('offline');
+    if (isLive) {
+      connect(jobId);
+      refresh = setInterval(() => void loadSavedLogs(jobId), 5000);
+    } else {
+      setConnectionStatus('offline');
+    }
 
     return () => {
       disposed = true;
       clearTimeout(reconnect);
+      clearInterval(refresh);
       socket?.close();
     };
   }, [jobId, isLive]);
@@ -119,7 +133,7 @@ export function useWorkflowStream({
   }, []);
 
   return {
-    logs, logError, currentStatus: jobStatus, connectionStatus, isFollowing,
+    logs, logError, loadingSavedLogs, connectionStatus, isFollowing,
     resumeFollow: () => setIsFollowing(true), logsContainerRef, handleScroll,
   };
 }
