@@ -9,8 +9,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, "../.env") });
 dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
 
+const rawDbUrl = process.env.DATABASE_URL || "";
+const connectionString = rawDbUrl.trim().replace(/^["']|["']$/g, "").trim();
+
 const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString,
 });
 
 const adapter = new PrismaPg(pool);

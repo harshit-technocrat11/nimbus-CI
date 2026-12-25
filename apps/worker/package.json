@@ -6,13 +6,15 @@
   "scripts": {
     "dev": "tsx watch src/worker.ts",
     "build": "tsc",
-    "start": "node dist/worker.js"
+    "start": "node dist/worker.js",
+    "reconcile:run": "tsx src/reconcile-run.ts"
   },
   "keywords": [],
   "author": "",
   "type": "module",
   "license": "ISC",
   "dependencies": {
+    "@nimbus-ci/db": "workspace:*",
     "@nimbus-ci/docker-utils": "workspace:^",
     "@nimbus-ci/kafka": "workspace:^",
     "@nimbus-ci/logger": "workspace:*",

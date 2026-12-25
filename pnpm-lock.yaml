@@ -237,6 +237,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@nimbus-ci/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@nimbus-ci/docker-utils':
         specifier: workspace:^
         version: link:../../packages/docker-utils

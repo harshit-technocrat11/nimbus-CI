@@ -37,6 +37,36 @@ spec:
             - name: REDIS_PORT
               value: "6379"
 
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: nimbus-secrets
+                  key: DATABASE_URL
+
+            - name: KAFKA_BROKERS
+              valueFrom:
+                secretKeyRef:
+                  name: nimbus-secrets
+                  key: KAFKA_BROKERS
+            - name: KAFKA_CLIENT_ID
+              value: "nimbus-worker"
+            - name: KAFKA_LOGS_TOPIC
+              value: "ci.job.logs"
+            - name: KAFKA_SSL
+              value: "true"
+            - name: KAFKA_SASL_MECHANISM
+              value: "scram-sha-256"
+            - name: KAFKA_SASL_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: nimbus-secrets
+                  key: KAFKA_SASL_USERNAME
+            - name: KAFKA_SASL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nimbus-secrets
+                  key: KAFKA_SASL_PASSWORD
+
             # Connect to Docker-in-Docker sidecar
             - name: DOCKER_HOST
               value: "tcp://localhost:2375"

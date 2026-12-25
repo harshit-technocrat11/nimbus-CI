@@ -5,14 +5,15 @@ import dotenv from "dotenv";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config();
 dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
-import { ConnectionClosedError, Worker } from "bullmq";
-import { redisConnection, CI_QUEUE_NAME } from "@nimbus-ci/queue";
-import { executeJob } from "@nimbus-ci/docker-utils";
+import { Worker } from "bullmq";
+import { redisConnection, CI_QUEUE_NAME, type ExecuteJobPayload } from "@nimbus-ci/queue";
+import { executeJob, type JobExecutionResult } from "@nimbus-ci/docker-utils";
 import { connectProducer, emitLog } from "@nimbus-ci/kafka";
 
 import { logger } from "@nimbus-ci/logger";
 import { gitManager } from "./git/git-manager.js";
 import { workspaceManager } from "./workspace/workspace-manager.js";
+import { recordJobStatus } from "./job-lifecycle.js";
 
 
 // A worker that cannot publish output must not take jobs from healthy replicas.
@@ -24,19 +25,19 @@ try {
   process.exit(1);
 }
 
-const worker = new Worker(
+const worker = new Worker<ExecuteJobPayload, JobExecutionResult>(
   CI_QUEUE_NAME,
   async (job) => {
     logger.info(` Processing job ${job.id}`);
-    logger.info(`Job data: ${JSON.stringify(job.data)}`);
+    await recordJobStatus(job.data, "RUNNING", new Date(job.processedOn ?? Date.now()));
 
     // extract job data
-    const { image, steps, commands, env, repositoryUrl, commitSha, jobId } = job.data;
+    const { image, steps, env, repositoryUrl, commitSha, jobId } = job.data;
     const targetJobId = jobId || job.id!;
 
     // Validate job data
 
-    const jobSteps = steps || commands;
+    const jobSteps = steps ?? (job.data as ExecuteJobPayload & { commands?: string[] }).commands;
 
     if (!image) {
       throw new Error("Job must contain 'image'");
@@ -132,12 +133,24 @@ const worker = new Worker(
 );
 
 // LOGS
-worker.on("completed", (job) => {
+worker.on("completed", (job, result) => {
   logger.info(` Job ${job.id} completed`);
+  void recordJobStatus(job.data, "SUCCESS", new Date(job.processedOn ?? Date.now()),
+    new Date(job.finishedOn ?? Date.now()), result.steps.at(-1)?.exitCode);
 });
 
-worker.on("failed", (job, error) => {
+worker.on("failed", async (job, error) => {
   logger.error(`❌ Job ${job?.id} failed: ${error.message}`, { error });
+  if (!job) return;
+  try {
+    // A failed attempt may be delayed for retry. Only terminal failures count.
+    if (await job.getState() === "failed") {
+      await recordJobStatus(job.data, "FAILED", new Date(job.processedOn ?? Date.now()),
+        new Date(job.finishedOn ?? Date.now()));
+    }
+  } catch (stateError) {
+    logger.error("Could not read final queue status", { jobId: job.id, stateError });
+  }
 });
 
 logger.info(" Worker is running...");
