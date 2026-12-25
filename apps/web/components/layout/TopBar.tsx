@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { api, type AuthUser } from '@/lib/api';
 
 interface TopBarProps {
-  user: AuthUser | null;
+  user: AuthUser | null | undefined;
   isLanding: boolean;
   mobileToggle: Ref<HTMLButtonElement>;
   mobileOpen: boolean;
@@ -40,7 +40,7 @@ export function TopBar({ user, isLanding, mobileToggle, mobileOpen, desktopOpen,
           <span>Nimbus CI</span>
         </Link>
       </div>
-      {!user && !isLanding && (
+      {user === null && !isLanding && (
         <Button asChild variant="outline" size="sm" className="gap-2">
           <a href={api.getLoginUrl()}><GitHubIcon size={15} /> Sign in with GitHub</a>
         </Button>

@@ -41,8 +41,9 @@ export const getPipeline = async (id: string) => {
   });
 };
 
-export const getAllPipelines = async () => {
+export const getAllPipelines = async (userId: string) => {
   return prisma.workflowRun.findMany({
+    where: { workflow: { repository: { userId } } },
     include: {
       workflow: {
         include: {

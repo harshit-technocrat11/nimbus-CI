@@ -34,7 +34,7 @@ export interface GitHubRepoItem {
 }
 
 function request(path: string, body?: unknown) {
-  return fetch(API_BASE_URL + path, {
+  return fetch('/session' + path, {
     cache: 'no-store',
     credentials: 'include',
     ...(body === undefined ? {} : {
@@ -69,10 +69,7 @@ async function create<T>(path: string, body: unknown, message: string): Promise<
 
 export const api = {
   getLoginUrl(): string {
-    const url = new URL(API_BASE_URL + '/auth/github');
-    const devOrigin = process.env.NEXT_PUBLIC_DEV_FRONTEND_URL;
-    if (devOrigin) url.searchParams.set('return_origin', devOrigin);
-    return url.toString();
+    return '/session/login';
   },
 
   getWebhookUrl(): string | null {
@@ -81,19 +78,17 @@ export const api = {
   },
 
   async getCurrentUser(): Promise<AuthUser | null> {
-    try {
-      const response = await request('/auth/me');
-      if (!response.ok) return null;
-      const data = await response.json();
-      return data.user || null;
-    } catch {
-      return null;
-    }
+    const response = await request('/auth/me');
+    if (response.status === 401) return null;
+    if (!response.ok) throw new Error('Unable to verify your session.');
+    const data = await response.json();
+    if (!data.user?.githubUsername) throw new Error('Missing GitHub profile.');
+    return data.user;
   },
 
   async logout(): Promise<boolean> {
     try {
-      const response = await fetch(API_BASE_URL + '/auth/logout', { method: 'POST', credentials: 'include' });
+      const response = await fetch('/session/auth/logout', { method: 'POST', credentials: 'include' });
       return response.ok;
     } catch {
       return false;

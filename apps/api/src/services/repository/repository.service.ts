@@ -1,7 +1,7 @@
 import { prisma } from "@nimbus-ci/db";
 import type { CreateRepositoryInput } from "../../schemas/repository.schema.js";
 
-export const createRepository = async (data: CreateRepositoryInput) => {
+export const createRepository = async (data: CreateRepositoryInput, userId: string) => {
   const repoUrl = data.url ?? data.githubUrl!;
   let owner = data.owner;
 
@@ -21,6 +21,7 @@ export const createRepository = async (data: CreateRepositoryInput) => {
 
   return prisma.repository.create({
     data: {
+      userId,
       name: data.name,
       owner,
       url: repoUrl,
@@ -29,8 +30,9 @@ export const createRepository = async (data: CreateRepositoryInput) => {
   });
 };
 
-export const getRepositories = async () => {
+export const getRepositories = async (userId: string) => {
   return prisma.repository.findMany({
+    where: { userId },
     include: {
       workflows: {
         include: {
@@ -49,9 +51,9 @@ export const getRepositories = async () => {
   });
 };
 
-export const getRepositoryById = async (id: string) => {
-  return prisma.repository.findUnique({
-    where: { id },
+export const getRepositoryById = async (id: string, userId: string) => {
+  return prisma.repository.findFirst({
+    where: { id, userId },
     include: {
       workflows: {
         include: {

@@ -10,6 +10,8 @@ import {
 import { validateBody } from "../middlewares/validate.js";
 import { createWorkflowRunSchema } from "../schemas/workflow-run.schema.js";
 
+import { requireAuth } from "../middlewares/auth.middleware.js";
+
 const router: Router = Router();
 
 router.post(
@@ -20,7 +22,7 @@ router.post(
 
 router.get("/workflows/:workflowId/runs", getWorkflowRunsController);
 
-router.get("/runs", getAllWorkflowRunsController);
+router.get("/runs", requireAuth, getAllWorkflowRunsController);
 
 router.get("/runs/:id", getWorkflowRunController);
 

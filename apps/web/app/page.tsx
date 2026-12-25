@@ -1,3 +1,6 @@
+'use client';
+
+import { useAccount } from '@/components/layout/AppShell';
 import { GitHubIcon } from '@/components/common/GitHubIcon';
 import { ArrowDown, Box, GitBranch, ListOrdered, Terminal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,6 +17,7 @@ const workflow = [
 ];
 
 export default function LandingPage() {
+  const user = useAccount();
   return (
     <div className="nimbus-landing">
       <section className="mx-auto grid min-h-[min(40rem,75svh)] max-w-6xl items-center gap-9 px-4 py-14 sm:px-8 sm:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] lg:gap-14">
@@ -27,7 +31,9 @@ export default function LandingPage() {
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Button asChild size="lg" className="h-10 gap-2">
-              <a href={api.getLoginUrl()}><GitHubIcon size={16} /> Sign in with GitHub</a>
+              <a href={user ? '/dashboard' : api.getLoginUrl()}>
+                <GitHubIcon size={16} /> {user ? 'Open dashboard' : user === undefined ? 'Checking session…' : 'Sign in with GitHub'}
+              </a>
             </Button>
           </div>
           <a href="#pipeline" className="mt-6 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">

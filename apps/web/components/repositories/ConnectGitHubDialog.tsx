@@ -12,7 +12,8 @@ import {
   CheckCircle2,
   Zap,
 } from 'lucide-react';
-import { api, type AuthUser, type GitHubRepoItem } from '@/lib/api';
+import { useAccount } from '@/components/layout/AppShell';
+import { api, type GitHubRepoItem } from '@/lib/api';
 import { parseRepoInfo } from '@/lib/utils';
 import {
   Dialog,
@@ -37,7 +38,8 @@ export function ConnectGitHubDialog({
   onConnected,
 }: ConnectGitHubDialogProps) {
   const [activeTab, setActiveTab] = useState<'github' | 'custom'>('github');
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const user = useAccount();
+  const [needsLogin, setNeedsLogin] = useState(false);
   const [repos, setRepos] = useState<GitHubRepoItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRepo, setSelectedRepo] = useState<GitHubRepoItem | null>(null);
@@ -56,41 +58,31 @@ export function ConnectGitHubDialog({
     }
 
     let mounted = true;
-    api.getCurrentUser().then((u) => {
-      if (!mounted) return;
-      setUser(u);
-      if (u) {
-        setIsLoadingRepos(true);
-        api
-          .getGitHubRepos()
-          .then((res) => {
-            if (mounted) {
-                if (res.needsReauth) {
-                  setUser(null);
-                  setError('Sign in with GitHub again to load your repositories.');
-                }
-              setRepos(res.repositories || []);
-              if (res.repositories?.length > 0) {
-                const firstAvailable = res.repositories.find((r) => !r.isConnected);
-                setSelectedRepo(firstAvailable || res.repositories[0] || null);
-              }
-            }
-          })
-          .catch((err) => {
-            if (mounted) setError(err instanceof Error ? err.message : 'Failed to load GitHub repos');
-          })
-          .finally(() => {
-            if (mounted) setIsLoadingRepos(false);
-          });
-      } else {
-        setActiveTab('custom');
-      }
-    });
+    setNeedsLogin(false);
+    setSelectedRepo(null);
+    setRepos([]);
+    if (user) {
+      setIsLoadingRepos(true);
+      api.getGitHubRepos().then((res) => {
+        if (!mounted) return;
+        if (res.needsReauth) {
+          setNeedsLogin(true);
+          setError('Sign in with GitHub again to load your repositories.');
+          return;
+        }
+        setRepos(res.repositories);
+        setSelectedRepo(res.repositories.find((repo) => !repo.isConnected) ?? null);
+      }).catch((err) => {
+        if (mounted) setError(err instanceof Error ? err.message : 'Failed to load GitHub repos');
+      }).finally(() => {
+        if (mounted) setIsLoadingRepos(false);
+      });
+    }
 
     return () => {
       mounted = false;
     };
-  }, [open]);
+  }, [open, user]);
 
   const handleConnectGitHubRepo = async () => {
     if (!selectedRepo) return;
@@ -167,7 +159,7 @@ export function ConnectGitHubDialog({
         </DialogHeader>
 
         <div className="flex gap-2 border-b border-[#30363D] pb-2">
-          {user && (
+          {user && !needsLogin && (
             <button
               type="button"
               onClick={() => {
@@ -302,7 +294,7 @@ export function ConnectGitHubDialog({
           </div>
         ) : (
           <div className="space-y-3 py-2">
-            {!user && (
+            {(!user || needsLogin) && (
               <div className="p-3 rounded-md bg-[#0D1117] border border-[#30363D] flex items-center justify-between gap-3">
                 <span className="text-xs text-[#8B949E]">
                   Sign in with GitHub to auto-load your repositories.

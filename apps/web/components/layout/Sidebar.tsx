@@ -43,7 +43,7 @@ export function Sidebar({ user, onSignOut, onClose }: SidebarProps) {
           );
         })}
       </nav>
-      {user && <div className="border-t pt-3">
+      {user && <div className="mt-auto border-t pt-3">
         <details className="rounded-lg border bg-card/60">
           <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm [&::-webkit-details-marker]:hidden">
             {user?.avatarUrl ? (
@@ -53,7 +53,10 @@ export function Sidebar({ user, onSignOut, onClose }: SidebarProps) {
                 {user.githubUsername.slice(0, 2).toUpperCase()}
               </span>
             )}
-            <span className="flex-1 truncate font-medium">{user.githubUsername}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">@{user.githubUsername}</span>
+              <span className="block truncate text-xs text-muted-foreground">GitHub account</span>
+            </span>
             <ChevronDown size={14} className="shrink-0 text-muted-foreground" />
           </summary>
           <div className="space-y-1 border-t p-1.5">

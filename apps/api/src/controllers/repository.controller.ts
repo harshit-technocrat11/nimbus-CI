@@ -12,7 +12,7 @@ export const createRepositoryController = async (
   res: Response,
 ) => {
   try {
-    const repository = await createRepository(req.body);
+    const repository = await createRepository(req.body, req.user!.id);
 
     logger.info(`Repository created: ${repository.id}`);
 
@@ -28,11 +28,11 @@ export const createRepositoryController = async (
 };
 
 export const getRepositoriesController = async (
-  _req: Request,
+  req: Request,
   res: Response,
 ) => {
   try {
-    const repositories = await getRepositories();
+    const repositories = await getRepositories(req.user!.id);
 
     return res.json(repositories);
   } catch (error) {
@@ -51,7 +51,7 @@ export const getRepositoryController = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Repository ID is required" });
     }
 
-    const repository = await getRepositoryById(id);
+    const repository = await getRepositoryById(id, req.user!.id);
 
     if (!repository) {
       return res.status(404).json({

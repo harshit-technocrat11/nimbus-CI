@@ -16,7 +16,10 @@ const envSchema = z.object({
     .default("8000")
     .transform((val) => parseInt(val, 10))
     .pipe(z.number().positive()),
-  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  DATABASE_URL: z
+    .string()
+    .min(1, "DATABASE_URL is required")
+    .transform((val) => val.trim().replace(/^["']|["']$/g, "").trim()),
   REDIS_HOST: z.string().default("localhost"),
   REDIS_PORT: z
     .string()
@@ -24,6 +27,7 @@ const envSchema = z.object({
     .transform((val) => parseInt(val, 10))
     .pipe(z.number().positive()),
   FRONTEND_URL: z.string().default("http://localhost:3000"),
+  DEV_FRONTEND_URL: z.literal("http://localhost:3000").optional(),
   API_URL: z.string().default("http://localhost:8000"),
   GITHUB_CLIENT_ID: z.string().default(""),
   GITHUB_CLIENT_SECRET: z.string().default(""),

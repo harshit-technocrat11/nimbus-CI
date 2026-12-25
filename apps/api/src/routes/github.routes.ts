@@ -44,6 +44,7 @@ router.get("/github/repos", requireAuth, async (req, res) => {
     const urls = repos.flatMap((r) => [r.clone_url, r.html_url]).filter(Boolean);
     const existing = await prisma.repository.findMany({
       where: {
+        userId: req.user!.id,
         url: { in: urls },
       },
       select: {
@@ -106,7 +107,7 @@ router.post("/github/repos/connect", requireAuth, async (req, res) => {
 
   try {
     const repo = await prisma.repository.upsert({
-      where: { url },
+      where: { url, userId },
       update: {
         name,
         owner: repoOwner,
@@ -170,6 +171,9 @@ router.post("/github/repos/connect", requireAuth, async (req, res) => {
 
     return res.status(201).json(repo);
   } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'P2002') {
+      return res.status(409).json({ message: "This repository is already connected." });
+    }
     logger.error("[GitHub Connect] Error connecting repository", { error });
     return res.status(500).json({
       message: error instanceof Error ? error.message : "Failed to connect repository",

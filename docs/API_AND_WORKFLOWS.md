@@ -1,6 +1,6 @@
 # API, GitHub, and workflow definitions
 
-The [Express API](../apps/api/src/app.ts) handles authentication, repositories, workflow admission, run history, and saved logs. The browser talks to the API on `/api`. GitHub sends webhooks directly to EC2 at `/api/webhooks/github`. The web app can run locally while the backend still handles GitHub delivery.
+The [Express API](../apps/api/src/app.ts) handles authentication, repositories, workflow admission, run history, and saved logs. The browser uses the same-origin Next.js session route, which forwards requests to the backend on `/api`. GitHub sends webhooks directly to EC2 at `/api/webhooks/github`. The web app can run locally while the backend still handles GitHub delivery.
 
 ## Sign-in and repository setup
 
@@ -30,3 +30,9 @@ The [webhook handler](../apps/api/src/controllers/github-webhook.controller.ts) 
 ## Run and rerun
 
 The workflow service resolves the definition, creates a run and job rows, then bulk-enqueues jobs. The web app starts manual runs through `POST /api/workflows/:workflowId/runs`; opening a run reads `GET /api/runs/:id`. Rerun creates a new run with the original branch and SHA. It does not modify the original. The stored workflow fallback can still affect rerun reproducibility when GitHub content is unavailable. See [workflow service](../apps/api/src/services/workflow/workflow.service.ts) and [run routes](../apps/api/src/routes/workflow-run.routes.ts).
+
+## Browser session and first connection
+
+The Next.js route at [session](../apps/web/app/session/[...path]/route.ts) starts sign-in with a random verifier in a first-party HTTP-only cookie. The API binds its hash to OAuth state. GitHub still returns to the registered EC2 callback. On success the API creates a 60-second Redis ticket bound to the hash and redirects to the frontend. Next.js exchanges the ticket and verifier on the server. Redis GETDEL makes the ticket single-use. The frontend stores the resulting session in a first-party HTTP-only cookie and forwards it to the API as a bearer token. The profile response contains only the account ID, GitHub login and avatar.
+
+Deploy the API before switching the web client. Keep the OAuth callback on EC2 and set FRONTEND_URL to the deployed web origin. For local testing, enable DEV_FRONTEND_URL=http://localhost:3000 on the API and open localhost:3000. Sign in again after moving to the new cookie. Verify an empty account sees the repository picker, then connect a repo, refresh, and check that the connected list and account persist. The repository and run lists are filtered by the signed-in user. Direct run, job, and socket access need separate authorization review.

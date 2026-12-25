@@ -46,11 +46,11 @@ export const createWorkflowRunController = async (
 };
 
 export const getAllWorkflowRunsController = async (
-  _req: Request,
+  req: Request,
   res: Response,
 ) => {
   try {
-    const runs = await getAllPipelines();
+    const runs = await getAllPipelines(req.user!.id);
     return res.json(runs);
   } catch (error) {
     logger.error("Failed to fetch all workflow runs", { error });
