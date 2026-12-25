@@ -16,6 +16,24 @@ The current cluster definition uses one streamer replica. Multiple replicas in t
 
 ## Troubleshooting
 
+### Some jobs have output and others have zero lines
+
+On EC2 the legacy Compose container `nimbus-ci-worker` and the k3s Deployment `nimbus-worker` both consumed the host Redis queue. The Compose worker claimed job 14, then failed to publish to Kafka. A healthy k3s worker could only stream the jobs it claimed. Compare the queue IDs across the two worker logs before debugging the browser.
+
+```bash
+sudo docker ps --format '{{.Names}}'
+sudo docker exec mini-git-redis redis-cli client list | grep -E 'cmd=bzpopmin|cmd=brpoplpush'
+sudo k3s kubectl get pods -o wide
+sudo k3s kubectl logs deploy/nimbus-worker -c worker | grep 'Processing job'
+sudo docker logs nimbus-ci-worker 2>&1 | grep -aoE 'Processing job [0-9]+|Failed to stream log'
+```
+
+For this setup, keep the host Redis container running and let k3s own worker execution. After draining active jobs, stop only the legacy worker with `sudo docker stop -t 35 nimbus-ci-worker`. Starting the full Compose stack can recreate the conflict. Compare blocked queue consumers with the expected worker replicas when diagnosing a recurrence.
+
+### Retry output disappears
+
+BullMQ preserves the database job ID across attempts. The worker reserves a range of one million log events per attempt using `attemptsStarted`. With two attempts, the first starts at 1 and the second at 1000001. Gaps are expected. The viewer merges by sequence and the database enforces uniqueness per job and sequence. Verify both attempts by comparing WebSocket messages and saved entries after a reload. This convention assumes each attempt emits at most one million events.
+
 | Symptom | Check |
 | --- | --- |
 | Job stuck at Queued | Compare Redis queue state with the database row and inspect the worker pod |

@@ -6,6 +6,7 @@ interface LogItem {
   sequence: number;
   stream: JobLogStream;
   message: string;
+  createdAt?: Date;
 }
 
 const UUID_REGEX =
@@ -23,7 +24,8 @@ class LogPersister {
       return;
     }
 
-    this.buffer.push(item);
+    // PostgreSQL text cannot store NUL bytes, including in older Docker log payloads.
+    this.buffer.push({ ...item, message: item.message.replace(/\0/g, "") });
 
     if (this.buffer.length >= this.BATCH_SIZE) {
       this.flush();

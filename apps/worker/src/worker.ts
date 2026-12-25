@@ -15,13 +15,13 @@ import { gitManager } from "./git/git-manager.js";
 import { workspaceManager } from "./workspace/workspace-manager.js";
 
 
-// connect kafka producer
-try { 
+// A worker that cannot publish output must not take jobs from healthy replicas.
+try {
   await connectProducer();
-  logger.info("Connected to kafka producer")
-} catch(error) {
-  logger.error("❌ Failed to connect to kafka producer", { error });
-
+  logger.info("Connected to Kafka producer");
+} catch (error) {
+  logger.error("Kafka startup failed. Leaving jobs in the queue.", { error });
+  process.exit(1);
 }
 
 const worker = new Worker(
@@ -56,7 +56,9 @@ const worker = new Worker(
 
     let workspacePath: string | undefined;
 
-    let sequence = 0;
+    // A retry can publish before the streamer finishes saving the previous attempt.
+    // Keep the sequence ranges separate so those rows don't replace each other.
+    let sequence = Math.max(0, job.attemptsStarted - 1) * 1_000_000;
     
     // log emitter helper 
 
@@ -80,12 +82,14 @@ const worker = new Worker(
 
 
     try {
+      await sendLog("Preparing job\n");
       //1. create workspace
 
       workspacePath = await workspaceManager.create(job.id!);
 
       logger.info(`Workspace created: ${workspacePath}`);
 
+      await sendLog("Checking out the repository\n");
       // 2. clone+ checkout commit Sha
       await gitManager.checkout(repositoryUrl, commitSha, workspacePath);
       logger.info(`Repository checked out at commit ${commitSha}`);
@@ -94,11 +98,9 @@ const worker = new Worker(
       const result = await executeJob({
         image,
         steps: jobSteps,
-        env,
+        ...(env ? { env } : {}),
         workspacePath,
-        onLog: async (logchunk)=>{
-          await sendLog(logchunk)
-        }
+        onLog: sendLog,
       });
 
 
@@ -109,7 +111,10 @@ const worker = new Worker(
       logger.info(`Job ${job.id} completed successfully`);
 
       return result;
-    } 
+    } catch (error) {
+      await sendLog("Job attempt failed. See preceding output for details.\n", "STDERR");
+      throw error;
+    }
     finally {
       // 5.  cleanup workspace
      

@@ -1,11 +1,15 @@
+import { once } from "node:events";
+import { PassThrough } from "node:stream";
 import { docker } from "./client.js";
+
+type LogOutput = (log: string, stream: "STDOUT" | "STDERR") => void | Promise<void>;
 
 export type ExecuteJobOptions = {
   image: string;
   steps: string[];
   env?: Record<string, string>;
   workspacePath: string;
-  onLog?: (log: string) => void | Promise<void>;
+  onLog?: LogOutput;
 };
 
 export type StepResult = {
@@ -82,15 +86,14 @@ async function createContainer(
 
 
 async function executeStep(
-  container: any,
+  container: Awaited<ReturnType<typeof createContainer>>,
   step: string,
-  onLog?: (log: string) => void | Promise<void>
-
+  onLog?: LogOutput,
 ): Promise<number> {
 
   const stepHeader = `\n▶️ Step: ${step}\n`;
   console.log(stepHeader);
-  if (onLog) await onLog(stepHeader);
+  await onLog?.(stepHeader, "STDOUT");
 
   const exec = await container.exec({
     Cmd: ["sh", "-c", step],
@@ -103,19 +106,28 @@ async function executeStep(
     stdin: false,
   });
 
-  stream.on("data", (chunk: Buffer) => {
-    const text = chunk.toString();
-    process.stdout.write(text);
-    if (onLog) {
-      onLog(text);
-    }
-  });
+  const stdout = new PassThrough().setEncoding("utf8");
+  const stderr = new PassThrough().setEncoding("utf8");
+  let pending = Promise.resolve();
+  let logError: unknown;
+  function forward(text: string, channel: "STDOUT" | "STDERR") {
+    (channel === "STDOUT" ? process.stdout : process.stderr).write(text);
+    pending = pending.then(() => onLog?.(text, channel)).catch((error: unknown) => {
+      logError ??= error;
+    });
+  }
 
-
-  await new Promise<void>((resolve, reject) => {
-    stream.on("end", resolve);
-    stream.on("error", reject);
-  });
+  stdout.on("data", (text: string) => forward(text, "STDOUT"));
+  stderr.on("data", (text: string) => forward(text, "STDERR"));
+  const finished = once(stream, "end");
+  docker.modem.demuxStream(stream, stdout, stderr);
+  await finished;
+  const outputFinished = Promise.all([once(stdout, "end"), once(stderr, "end")]);
+  stdout.end();
+  stderr.end();
+  await outputFinished;
+  await pending;
+  if (logError) throw logError;
 
   const inspection = await exec.inspect();
 
@@ -157,12 +169,12 @@ export async function executeJob({
       if (exitCode !== 0) {
         const failMsg = `\n❌ Step failed with exit code ${exitCode}\n`;
         console.log(failMsg);
-        if (onLog) await onLog(failMsg);
+        await onLog?.(failMsg, "STDERR");
         return { success: false, steps: results };
       }
       const successMsg = `✅ Step completed\n`;
       console.log(successMsg);
-      if (onLog) await onLog(successMsg);
+      await onLog?.(successMsg, "STDOUT");
     }
     return { success: true, steps: results };
   } finally {

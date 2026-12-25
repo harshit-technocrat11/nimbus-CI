@@ -44,11 +44,13 @@ const initKafkaConsumer = async () => {
         // Queue for batched DB persistence
         try {
           const parsed = JSON.parse(value);
+          const timestamp = typeof parsed.timestamp === "number" ? new Date(parsed.timestamp) : undefined;
           logPersister.queue({
             jobId: parsed.jobId,
             sequence: parsed.sequence,
             stream: parsed.stream || "STDOUT",
             message: parsed.message,
+            ...(timestamp && Number.isFinite(timestamp.getTime()) ? { createdAt: timestamp } : {}),
           });
         } catch (err) {
          
