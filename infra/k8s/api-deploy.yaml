@@ -44,6 +44,12 @@ spec:
                   name: nimbus-secrets
                   key: FRONTEND_URL
                   optional: true
+            - name: DEV_FRONTEND_URL
+              valueFrom:
+                secretKeyRef:
+                  name: nimbus-secrets
+                  key: DEV_FRONTEND_URL
+                  optional: true
             - name: API_URL
               valueFrom:
                 secretKeyRef:
