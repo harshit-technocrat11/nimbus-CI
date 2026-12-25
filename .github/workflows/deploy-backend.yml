@@ -106,8 +106,8 @@ jobs:
             # k3s stores release images in containerd, independently of host Docker.
             storage=/var/lib/rancher/k3s/agent/containerd
             echo "Disk usage before pulling release images"
-            df -h / "$storage"
-            free_kib=$(df -Pk "$storage" | awk 'NR == 2 {print $4}')
+            sudo df -h / "$storage"
+            free_kib=$(sudo df -Pk "$storage" | awk 'NR == 2 {print $4}')
             if [ "$free_kib" -lt 4194304 ]; then
               echo "Less than 4 GiB free for Nimbus images and rollout. Review node storage before retrying."
               exit 1
@@ -147,4 +147,4 @@ jobs:
             done
             sudo k3s kubectl -n default get deployment nimbus-api nimbus-worker nimbus-streamer nimbus-metrics -o wide
             echo "Disk usage after rollout"
-            df -h / "$storage"
+            sudo df -h / "$storage"
