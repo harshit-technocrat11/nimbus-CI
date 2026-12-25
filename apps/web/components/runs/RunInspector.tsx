@@ -12,6 +12,9 @@ import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
 import { LogViewer } from '@/components/logs/LogViewer';
 import { Button } from '@/components/ui/button';
 import { RunCIDialog } from '@/components/runs/RunCIDialog';
+import { RunProgress } from '@/components/runs/RunProgress';
+import { CommitAuthor } from '@/components/runs/CommitAuthor';
+import { useCommitMetadata } from '@/hooks/useCommitMetadata';
 
 function isActive(status?: string) {
   return status === 'RUNNING' || status === 'QUEUED';
@@ -23,6 +26,7 @@ export function RunInspector({ runId, initialJobId }: { runId: string; initialJo
   const [refresh, setRefresh] = useState(0);
   const [selectedId, setSelectedId] = useState(initialJobId);
   const [rerunOpen, setRerunOpen] = useState(false);
+  const commit = useCommitMetadata(run);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,6 +37,12 @@ export function RunInspector({ runId, initialJobId }: { runId: string; initialJo
         if (cancelled) return;
         if (!data) throw new Error('Workflow run not found.');
         setRun(data);
+        setSelectedId((selection) => {
+          const available = data.jobs ?? [];
+          if (selection && available.some((job) => job.id === selection)) return selection;
+          return (available.find((job) => job.status === 'FAILED') ??
+            available.find((job) => job.status === 'RUNNING') ?? available[0])?.id;
+        });
         setError('');
         if (isActive(data.status) || data.jobs?.some((job) => isActive(job.status))) {
           timer = setTimeout(load, 5000);
@@ -56,9 +66,7 @@ export function RunInspector({ runId, initialJobId }: { runId: string; initialJo
   if (!run) return error ? <ErrorState message={error} onRetry={retry} /> : <CardSkeletonList count={2} />;
 
   const jobs = run.jobs ?? [];
-  const selectedJob = jobs.find((job) => job.id === selectedId) ??
-    jobs.find((job) => job.status === 'FAILED') ??
-    jobs.find((job) => job.status === 'RUNNING') ?? jobs[0];
+  const selectedJob = jobs.find((job) => job.id === selectedId) ?? jobs[0];
   const repository = run.workflow?.repository;
   const shortId = run.id.replace(/^run-/, '').slice(0, 8);
   const canRerun = Boolean(run.workflowId && /^[a-f0-9]{40}$/i.test(run.commitSha ?? ''));
@@ -91,7 +99,9 @@ export function RunInspector({ runId, initialJobId }: { runId: string; initialJo
           <span className="inline-flex items-center gap-1.5 break-all"><GitBranch size={14} />{run.branch}</span>
           {run.commitSha && <code className="inline-flex items-center gap-1.5"><GitCommit size={14} />{formatShortSha(run.commitSha)}</code>}
           <span className="inline-flex items-center gap-1.5"><Clock size={14} />{formatRelativeTime(run.queuedAt)}</span>
+          {commit?.authorName && <CommitAuthor authorName={commit.authorName} avatarUrl={commit.avatarUrl} />}
         </div>
+        {commit?.title && <p className="truncate text-sm text-foreground" title={commit.title}>{commit.title}</p>}
         {run.errorMessage && <p className="max-h-20 overflow-y-auto break-words text-sm text-destructive">{run.errorMessage}</p>}
       </header>
       {error && (
@@ -104,7 +114,7 @@ export function RunInspector({ runId, initialJobId }: { runId: string; initialJo
         <section aria-labelledby="run-jobs" className="flex min-h-0 min-w-0 shrink-0 flex-col rounded-lg border bg-card/35 lg:self-start lg:max-h-full">
           <div className="flex shrink-0 items-center justify-between border-b px-3 py-2.5">
             <h2 id="run-jobs" className="text-sm font-semibold">Jobs</h2>
-            <span className="font-mono text-xs text-muted-foreground">{jobs.length}</span>
+            <RunProgress jobs={jobs} />
           </div>
           {jobs.length === 0 ? <p className="p-3 text-sm text-muted-foreground">No jobs recorded.</p> : (
             <ul className="grid min-h-0 max-h-28 content-start gap-1 overflow-y-auto overscroll-contain p-2 sm:grid-cols-2 lg:max-h-none lg:grid-cols-1">

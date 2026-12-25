@@ -30,6 +30,7 @@ export function useWorkflowStream({
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(isLive ? 'connecting' : 'offline');
   const [isFollowing, setIsFollowing] = useState(true);
   const logsContainerRef = useRef<HTMLDivElement | null>(null);
+  const wasLive = useRef(false);
 
   useEffect(() => {
     if (initialLogs.length) setLogs((previous) => mergeLogs(previous, initialLogs));
@@ -41,6 +42,7 @@ export function useWorkflowStream({
     let socket: WebSocket | undefined;
     let reconnect: ReturnType<typeof setTimeout> | undefined;
     let refresh: ReturnType<typeof setInterval> | undefined;
+    let finalRefresh: ReturnType<typeof setTimeout> | undefined;
     let hasAttemptedConnection = false;
     let readingSavedLogs = false;
 
@@ -111,11 +113,14 @@ export function useWorkflowStream({
       refresh = setInterval(() => void loadSavedLogs(jobId), 5000);
     } else {
       setConnectionStatus('offline');
+      if (wasLive.current) finalRefresh = setTimeout(() => void loadSavedLogs(jobId), 2000);
     }
+    wasLive.current = isLive;
 
     return () => {
       disposed = true;
       clearTimeout(reconnect);
+      clearTimeout(finalRefresh);
       clearInterval(refresh);
       socket?.close();
     };

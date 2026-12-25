@@ -18,6 +18,7 @@ import { useWorkflowStream } from '@/hooks/useWorkflowStream';
 import { copyToClipboard } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { StepAccordion } from './StepAccordion';
+import { formatLogText, LogTimestamp } from './LogTimestamp';
 
 interface LogViewerProps {
   jobId?: string;
@@ -62,7 +63,7 @@ export function LogViewer({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'steps' | 'raw'>('steps');
-  const [showTimestamps, setShowTimestamps] = useState(false);
+  const [showTimestamps, setShowTimestamps] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [copied, setCopied] = useState(false);
   const connectionLabel = !isLive
@@ -99,13 +100,7 @@ export function LogViewer({
   }, [logs, searchQuery]);
 
   const handleCopyLogs = async () => {
-    const rawText = logs
-      .map(
-        (l) =>
-          `${showTimestamps ? `[${new Date(l.createdAt).toLocaleTimeString()}] ` : ''}${l.message}`
-      )
-      .join('\n');
-    const success = await copyToClipboard(rawText);
+    const success = await copyToClipboard(formatLogText(logs, showTimestamps));
     if (success) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -113,12 +108,7 @@ export function LogViewer({
   };
 
   const handleDownloadLogs = () => {
-    const rawText = logs
-      .map(
-        (l) =>
-          `${showTimestamps ? `[${new Date(l.createdAt).toLocaleTimeString()}] ` : ''}${l.message}`
-      )
-      .join('\n');
+    const rawText = formatLogText(logs, showTimestamps);
     const blob = new Blob([rawText], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -211,22 +201,11 @@ export function LogViewer({
             </button>
           </div>
 
-          {/* Timestamp Toggle (for raw view) */}
-          {viewMode === 'raw' && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setShowTimestamps(!showTimestamps)}
-              title={showTimestamps ? 'Hide timestamps' : 'Show timestamps'}
-              aria-label={showTimestamps ? 'Hide timestamps' : 'Show timestamps'}
-              aria-pressed={showTimestamps}
-              className={`h-7 w-7 text-[#8B949E] hover:text-[#F0F6FC] hover:bg-[#30363D]/40 ${
-                showTimestamps ? 'text-[#58A6FF]' : ''
-              }`}
-            >
-              <Clock size={13} />
-            </Button>
-          )}
+          <Button variant="ghost" size="sm" onClick={() => setShowTimestamps((visible) => !visible)}
+            title="Toggle UTC timestamps" aria-label="UTC timestamps" aria-pressed={showTimestamps}
+            className={`gap-1.5 font-sans ${showTimestamps ? 'text-primary' : ''}`}>
+            <Clock size={13} /> UTC
+          </Button>
 
           {/* Copy Logs */}
           <Button
@@ -278,6 +257,7 @@ export function LogViewer({
           <StepAccordion
             job={effectiveJob}
             logs={logs}
+            showTimestamps={showTimestamps}
             searchQuery={searchQuery}
           />
         </div>
@@ -321,15 +301,9 @@ export function LogViewer({
                       : 'text-[#C9D1D9]'
                   }`}
                 >
-                  {/* Line Number */}
-                  <span className="select-none text-[10px] text-[#484F58] w-8 text-right shrink-0 pt-[1px]">
-                    {String(index + 1).padStart(4, '0')}
-                  </span>
-
-                  {/* Optional Timestamp */}
-                  {showTimestamps && (
-                    <span className="select-none text-[10px] text-[#8B949E] shrink-0 pt-[1px]">
-                      [{new Date(log.createdAt).toLocaleTimeString()}]
+                  {showTimestamps ? <LogTimestamp timestamp={log.createdAt} /> : (
+                    <span className="w-8 shrink-0 select-none text-right text-[10px] text-muted-foreground">
+                      {log.sequence}
                     </span>
                   )}
 

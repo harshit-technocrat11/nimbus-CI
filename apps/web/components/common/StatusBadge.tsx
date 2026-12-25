@@ -45,7 +45,7 @@ export function StatusBadge({
 
     case 'RUNNING':
       badgeClasses = 'bg-[#1f6feb]/15 text-[#58A6FF] border-[#1f6feb]/40';
-      icon = <Loader2 size={iconSize} className="animate-spin stroke-[2.5]" />;
+      icon = <Loader2 size={iconSize} className="motion-safe:animate-spin stroke-[2.5]" />;
       label = 'RUNNING';
       break;
 

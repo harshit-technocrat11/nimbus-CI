@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { Job, JobLog } from '@/types/ci';
 import { formatDuration, copyToClipboard } from '@/lib/utils';
+import { formatLogText, LogTimestamp } from './LogTimestamp';
 
 export interface StepItem {
   id: string;
@@ -19,19 +20,20 @@ export interface StepItem {
   status: 'SUCCESS' | 'FAILED' | 'RUNNING' | 'QUEUED' | 'UNKNOWN';
   durationSeconds: number;
   logs: JobLog[];
-  lineOffset: number; 
 }
 
 interface StepAccordionProps {
   job: Job;
   logs: JobLog[];
   searchQuery?: string;
+  showTimestamps: boolean;
 }
 
 export function StepAccordion({
   job,
   logs,
   searchQuery = '',
+  showTimestamps,
 }: StepAccordionProps) {
   const [openSteps, setOpenSteps] = useState<Record<string, boolean> | null>(null);
   const [copiedStepId, setCopiedStepId] = useState<string | null>(null);
@@ -40,7 +42,7 @@ export function StepAccordion({
   const steps = useMemo(() => {
     const commands = job.commands ?? [];
     const ungrouped: StepItem = {
-      id: 'job-output', name: 'Job output', status: 'UNKNOWN', durationSeconds: 0, logs: [], lineOffset: 1,
+      id: 'job-output', name: 'Job output', status: 'UNKNOWN', durationSeconds: 0, logs: [],
     };
     const steps: StepItem[] = commands.map((command, index) => ({
       id: 'step-' + index,
@@ -48,7 +50,6 @@ export function StepAccordion({
       status: job.status === 'QUEUED' || job.status === 'RUNNING' ? 'QUEUED' : 'UNKNOWN',
       durationSeconds: 0,
       logs: [],
-      lineOffset: 1,
     }));
     let current = ungrouped;
     let nextCommand = 0;
@@ -74,12 +75,7 @@ export function StepAccordion({
         }
       }
     }
-    let lineOffset = 1;
-    return (ungrouped.logs.length ? [ungrouped, ...steps] : steps).map((step) => {
-      const next = { ...step, lineOffset };
-      lineOffset += step.logs.length;
-      return next;
-    });
+    return ungrouped.logs.length ? [ungrouped, ...steps] : steps;
   }, [job.commands, job.status, logs]);
 
   const primaryStep = steps.find((step) => step.status === 'FAILED') ??
@@ -104,7 +100,7 @@ export function StepAccordion({
   };
 
   const handleCopyStepLogs = async (step: StepItem) => {
-    const text = step.logs.map((l) => l.message).join('\n');
+    const text = formatLogText(step.logs, showTimestamps);
     const success = await copyToClipboard(text);
     if (success) {
       setCopiedStepId(step.id);
@@ -249,7 +245,6 @@ export function StepAccordion({
                   ) : (
                     <div className="space-y-0.5">
                       {displayLogs.map((log, logIdx) => {
-                        const lineNum = step.lineOffset + logIdx;
                         const isError =
                           log.stream === 'STDERR' ||
                           log.message.includes('❌') ||
@@ -272,10 +267,11 @@ export function StepAccordion({
                                 : 'text-[#C9D1D9]'
                             }`}
                           >
-                            {/* GitHub Actions Line Number */}
-                            <span className="select-none text-[10px] text-[#484F58] w-7 text-right shrink-0 pt-[1px]">
-                              {lineNum}
-                            </span>
+                            {showTimestamps ? <LogTimestamp timestamp={log.createdAt} /> : (
+                              <span className="w-8 shrink-0 select-none text-right text-[10px] text-muted-foreground">
+                                {log.sequence}
+                              </span>
+                            )}
 
                             {/* Message */}
                             <span className="whitespace-pre-wrap break-all flex-1">
